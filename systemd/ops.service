@@ -1,0 +1,14 @@
+[Unit]
+Description=Scan Umono's repositories for known vulnerabilities
+Documentation=https://github.com/umono-cms/ops
+
+[Service]
+Type=oneshot
+# The PATH of a systemd user service is limited. govulncheck runs go from
+# PATH, so both directories are set here (see the README).
+Environment=PATH=%h/go/bin:%h/.local/go/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/go/bin/ops run
+# A Type=oneshot service has no start timeout by default, and the timer
+# never starts a service that is still running. The limit is above the
+# limits of git, govulncheck and SMTP in the command.
+TimeoutStartSec=4h

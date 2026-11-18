@@ -29,7 +29,7 @@ func (s *Scanner) ScanDir(ctx context.Context, dir string) (goVersion string, vu
 		return "", nil, fmt.Errorf("read go.mod: %w", err)
 	}
 
-	goVersion = toolchain(data)
+	goVersion = Toolchain(data)
 	if goVersion == "" {
 		goVersion = s.Toolchain
 	}
@@ -57,9 +57,9 @@ func (s *Scanner) ScanDir(ctx context.Context, dir string) (goVersion string, vu
 	return goVersion, vulns, nil
 }
 
-// toolchain returns the version of the toolchain line of a go.mod, or "" when
+// Toolchain returns the version of the toolchain line of a go.mod, or "" when
 // there is none.
-func toolchain(gomod []byte) string {
+func Toolchain(gomod []byte) string {
 	for _, line := range strings.Split(string(gomod), "\n") {
 		content, _, _ := strings.Cut(line, "//")
 		fields := strings.Fields(content)

@@ -64,8 +64,8 @@ func TestToolchain(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := toolchain([]byte(tt.gomod)); got != tt.want {
-				t.Errorf("toolchain() = %q, want %q", got, tt.want)
+			if got := Toolchain([]byte(tt.gomod)); got != tt.want {
+				t.Errorf("Toolchain() = %q, want %q", got, tt.want)
 			}
 		})
 	}
