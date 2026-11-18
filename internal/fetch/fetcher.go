@@ -1,17 +1,16 @@
 package fetch
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/umono-cms/ops/internal/command"
 )
 
 // Repo is a repository the scan fetches.
@@ -38,41 +37,23 @@ type Fetcher struct {
 // git runs git with args and returns its trimmed standard output.
 // extraEnv entries are added to the environment.
 func (f *Fetcher) git(ctx context.Context, extraEnv []string, args ...string) (string, error) {
-	if f.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, f.Timeout)
-		defer cancel()
-	}
-
 	gitBinary := f.Git
 	if gitBinary == "" {
 		gitBinary = "git"
 	}
 
-	cmd := exec.CommandContext(ctx, gitBinary, args...)
-	cmd.Env = append(os.Environ(),
+	env := []string{
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_SSH_COMMAND=ssh -o BatchMode=yes",
-	)
-	cmd.Env = append(cmd.Env, extraEnv...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
-	cmd.WaitDelay = time.Second
+	env = append(env, extraEnv...)
 
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			err = ctxErr
-		}
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	out, err := command.Run(ctx, f.Timeout, "", env, gitBinary, args...)
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
 
-	return strings.TrimSpace(stdout.String()), nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // Fetch updates the clone of repo and checks out its main branch and its latest release tag.
