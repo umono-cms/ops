@@ -15,7 +15,7 @@ The whole directory can be deleted. The next run clones the repositories again.
 
 ### State
 
-What earlier notifications reported is kept in `~/.local/state/ops/state.json` (`$XDG_STATE_HOME/ops/state.json` when `XDG_STATE_HOME` is set). For each vulnerability ID it lists the modules and the fixed version reported for each one (`""` while there is none):
+What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_STATE_HOME/ops/state.json` when `XDG_STATE_HOME` is set). For each vulnerability ID it lists the modules and the fixed version reported for each one (`""` while there is none). `summary` is when the last weekly summary was sent:
 
 ```json
 {
@@ -24,12 +24,14 @@ What earlier notifications reported is kept in `~/.local/state/ops/state.json` (
       "golang.org/x/net": "v0.17.0",
       "stdlib": "v1.21.3"
     }
-  }
+  },
+  "summary": "2026-11-18T06:00:03Z"
 }
 ```
 
 - The file is written to a temporary file in the same directory and renamed, so it is never half written.
 - Each notification is recorded right after its e-mail is sent. A notification whose e-mail could not be sent is not recorded and is sent again on the next run.
+- The weekly summary is sent by the first run on a UTC date at least 7 days after the date of `summary`, or by the first run when `summary` is missing. A summary asked for by hand does not change `summary`.
 - A missing file is the first run. A file that cannot be read or parsed stops the run with an error e-mail. Do not delete or reset it: every vulnerability would be reported again.
 
 ### Go and govulncheck
