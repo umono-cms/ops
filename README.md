@@ -40,6 +40,26 @@ Each ref is scanned with `govulncheck -format json` and the Go of the `toolchain
 - `govulncheck` is installed with the version in the CI workflow (`.github/workflows/ci.yml`): `go install golang.org/x/vuln/cmd/govulncheck@<version>`. It lands in `~/go/bin/`.
 - The scan needs to reach `proxy.golang.org` for toolchains and modules and `vuln.go.dev` for the vulnerability database.
 
+### SMTP
+
+E-mails are sent from an account that is used only for sending. The settings are in `~/.config/ops/smtp.json` (`$XDG_CONFIG_HOME/ops/smtp.json` when `XDG_CONFIG_HOME` is set):
+
+```json
+{
+  "host": "smtp.example.com",
+  "port": 465,
+  "username": "ops@example.com",
+  "from": "ops <ops@example.com>",
+  "to": "security@example.org"
+}
+```
+
+- `port` is `465` (direct TLS) or `587` (STARTTLS). Other ports are an error. On `587` a server that does not offer STARTTLS gets neither the password nor the e-mail.
+- The certificate of the server is verified with the system's CA certificates.
+- Fields that ops does not know are an error, so the password cannot be put into this file by mistake.
+
+The password is alone in `~/.config/ops/smtp-password`, next to the settings. One trailing line break is ignored. The file is read only when its mode is `600`. Create it without the password in the shell history, for example with `install -m 600 /dev/null ~/.config/ops/smtp-password` and an editor.
+
 ### SSH
 
 Umono, Compono and the CLI are fetched over HTTPS. Registry and ops are private and are fetched over SSH, each with its own read-only deploy key. Because the keys are different, the clone URLs use the host aliases `github-registry` and `github-ops` (`git@github-registry:umono-cms/registry.git`), which `~/.ssh/config` defines:
