@@ -76,6 +76,70 @@ func TestLoadUnreadableFile(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsBrokenFiles(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "null", content: "null"},
+		{name: "empty object", content: "{}"},
+		{name: "misspelled vulns", content: `{"vulnz": {}}`},
+		{name: "null vulns", content: `{"vulns": null}`},
+		{name: "misspelled summary", content: `{"vulns": {}, "summery": "2026-11-18T06:00:03Z"}`},
+		{name: "data after the state", content: `{"vulns": {}} {}`},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "state.json")
+			if err := os.WriteFile(path, []byte(test.content), 0o600); err != nil {
+				t.Fatalf("WriteFile() error = %v", err)
+			}
+
+			if _, err := Load(path); err == nil {
+				t.Error("Load() error = nil, want an error")
+			}
+		})
+	}
+}
+
+func TestLoadEmptyState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, []byte(`{"vulns": {}}`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	state, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if state.Vulns == nil {
+		t.Fatal("Load() Vulns = nil, want an empty map")
+	}
+	if len(state.Vulns) != 0 {
+		t.Errorf("Load() Vulns = %v, want an empty map", state.Vulns)
+	}
+	if !state.Summary.IsZero() {
+		t.Errorf("Load() Summary = %v, want the zero time", state.Summary)
+	}
+}
+
+func TestSaveNilVulns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+
+	if err := Save(path, State{}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	state, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if state.Vulns == nil {
+		t.Error("Load() Vulns = nil, want an empty map")
+	}
+}
+
 func TestDefaultPath(t *testing.T) {
 	t.Run("XDG_STATE_HOME", func(t *testing.T) {
 		t.Setenv("XDG_STATE_HOME", "/state")
