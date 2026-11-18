@@ -33,6 +33,13 @@ func TestReadVulns(t *testing.T) {
 				{ID: "GO-2022-0646", Module: "github.com/aws/aws-sdk-go"},
 			},
 		},
+		{
+			name: "twomodules.json",
+			want: []Vuln{
+				{ID: "GO-2023-2102", Module: "golang.org/x/net", FixedVersion: "v0.17.0"},
+				{ID: "GO-2023-2102", Module: "stdlib", FixedVersion: "v1.21.3"},
+			},
+		},
 	}
 
 	for _, tt := range tests {
