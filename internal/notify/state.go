@@ -2,9 +2,11 @@
 package notify
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -41,6 +43,10 @@ func DefaultPath() (string, error) {
 // Load reads the state file. A missing file is the first run and returns an
 // empty State. A file that cannot be read or is not valid JSON is an error:
 // the state is never reset, or every vulnerability would be reported again.
+//
+// The file must hold exactly one JSON object with the known fields only:
+// unknown fields, trailing data and a missing or null "vulns" are errors. The
+// only empty state that loads is {"vulns": {}}.
 func Load(path string) (State, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -51,12 +57,17 @@ func Load(path string) (State, error) {
 	}
 
 	var s State
-	if err := json.Unmarshal(data, &s); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
 		return State{}, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return State{}, fmt.Errorf("parse %s: data after the state", path)
 	}
 
 	if s.Vulns == nil {
-		s.Vulns = map[string]map[string]string{}
+		return State{}, fmt.Errorf("parse %s: no vulns", path)
 	}
 
 	return s, nil
@@ -64,7 +75,12 @@ func Load(path string) (State, error) {
 
 // Save writes the state file atomically: it writes a temporary file in the
 // same directory and renames it, so a crash never leaves a half written file.
+// A state without vulns is written as an empty map, so that it loads again.
 func Save(path string, s State) error {
+	if s.Vulns == nil {
+		s.Vulns = map[string]map[string]string{}
+	}
+
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", dir, err)

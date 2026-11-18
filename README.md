@@ -64,6 +64,7 @@ What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_
 - Each notification is recorded right after its e-mail is sent. A notification whose e-mail could not be sent is not recorded and is sent again on the next run.
 - The weekly summary is sent by the first run on a UTC date at least 7 days after the date of `summary`, or by the first run when `summary` is missing. A summary asked for by hand does not change `summary`.
 - A missing file is the first run. A file that cannot be read or parsed stops the run with an error e-mail. Do not delete or reset it: every vulnerability would be reported again.
+- The file is read strictly: an unknown field, data after the object and a missing or `null` `vulns` are errors. The empty state is `{"vulns": {}}`.
 
 ### Go and govulncheck
 
