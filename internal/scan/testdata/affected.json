@@ -1,0 +1,2018 @@
+{
+  "config": {
+    "protocol_version": "v1.0.0",
+    "scanner_name": "govulncheck",
+    "scanner_version": "v1.10.0",
+    "db": "https://vuln.go.dev",
+    "db_last_modified": "2026-11-11T02:51:11Z",
+    "go_version": "go1.26.10",
+    "scan_level": "symbol",
+    "scan_mode": "source"
+  }
+}
+{
+  "SBOM": {
+    "go_version": "go1.26.10",
+    "modules": [
+      {
+        "path": "example.com/affected"
+      },
+      {
+        "path": "golang.org/x/text",
+        "version": "v0.3.5"
+      },
+      {
+        "path": "stdlib",
+        "version": "v1.26.10"
+      }
+    ],
+    "roots": [
+      "example.com/affected"
+    ]
+  }
+}
+{
+  "progress": {
+    "message": "Fetching vulnerabilities from the database..."
+  }
+}
+{
+  "osv": {
+    "schema_version": "1.3.1",
+    "id": "GO-2021-0113",
+    "modified": "2024-05-20T16:03:47Z",
+    "published": "2021-10-06T17:51:21Z",
+    "aliases": [
+      "CVE-2021-38561",
+      "GHSA-ppp9-7jff-5vj2"
+    ],
+    "summary": "Out-of-bounds read in golang.org/x/text/language",
+    "details": "Due to improper index calculation, an incorrectly formatted language tag can cause Parse to panic via an out of bounds read. If Parse is used to process untrusted user inputs, this may be used as a vector for a denial of service attack.",
+    "affected": [
+      {
+        "package": {
+          "name": "golang.org/x/text",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.3.7"
+              }
+            ]
+          }
+        ],
+        "ecosystem_specific": {
+          "imports": [
+            {
+              "path": "golang.org/x/text/language",
+              "symbols": [
+                "MatchStrings",
+                "MustParse",
+                "Parse",
+                "ParseAcceptLanguage"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "references": [
+      {
+        "type": "FIX",
+        "url": "https://go.dev/cl/340830"
+      },
+      {
+        "type": "FIX",
+        "url": "https://go.googlesource.com/text/+/383b2e75a7a4198c42f8f87833eefb772868a56f"
+      }
+    ],
+    "credits": [
+      {
+        "name": "Guido Vranken"
+      }
+    ],
+    "database_specific": {
+      "url": "https://pkg.go.dev/vuln/GO-2021-0113",
+      "review_status": "REVIEWED"
+    }
+  }
+}
+{
+  "osv": {
+    "schema_version": "1.3.1",
+    "id": "GO-2022-1059",
+    "modified": "2024-05-20T16:03:47Z",
+    "published": "2022-10-11T18:16:24Z",
+    "aliases": [
+      "CVE-2022-32149",
+      "GHSA-69ch-w2m2-3vjp"
+    ],
+    "summary": "Denial of service via crafted Accept-Language header in golang.org/x/text/language",
+    "details": "An attacker may cause a denial of service by crafting an Accept-Language header which ParseAcceptLanguage will take significant time to parse.",
+    "affected": [
+      {
+        "package": {
+          "name": "golang.org/x/text",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.3.8"
+              }
+            ]
+          }
+        ],
+        "ecosystem_specific": {
+          "imports": [
+            {
+              "path": "golang.org/x/text/language",
+              "symbols": [
+                "MatchStrings",
+                "ParseAcceptLanguage"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "references": [
+      {
+        "type": "REPORT",
+        "url": "https://go.dev/issue/56152"
+      },
+      {
+        "type": "FIX",
+        "url": "https://go.dev/cl/442235"
+      },
+      {
+        "type": "WEB",
+        "url": "https://groups.google.com/g/golang-announce/c/-hjNw559_tE/m/KlGTfid5CAAJ"
+      }
+    ],
+    "credits": [
+      {
+        "name": "Adam Korczynski (ADA Logics)"
+      },
+      {
+        "name": "OSS-Fuzz"
+      }
+    ],
+    "database_specific": {
+      "url": "https://pkg.go.dev/vuln/GO-2022-1059",
+      "review_status": "REVIEWED"
+    }
+  }
+}
+{
+  "osv": {
+    "schema_version": "1.3.1",
+    "id": "GO-2026-5970",
+    "modified": "2026-08-10T22:42:36Z",
+    "published": "2026-07-14T17:29:56Z",
+    "aliases": [
+      "CVE-2026-56852"
+    ],
+    "summary": "Infinite loop on invalid input in golang.org/x/text",
+    "details": "A norm.Iter can enter an infinite loop when handling input containing invalid UTF-8 bytes.",
+    "affected": [
+      {
+        "package": {
+          "name": "golang.org/x/text",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.39.0"
+              }
+            ]
+          }
+        ],
+        "ecosystem_specific": {
+          "imports": [
+            {
+              "path": "golang.org/x/text/unicode/norm",
+              "symbols": [
+                "Form.Append",
+                "Form.AppendString",
+                "Form.Bytes",
+                "Form.FirstBoundary",
+                "Form.FirstBoundaryInString",
+                "Form.IsNormal",
+                "Form.IsNormalString",
+                "Form.LastBoundary",
+                "Form.NextBoundary",
+                "Form.NextBoundaryInString",
+                "Form.Properties",
+                "Form.PropertiesString",
+                "Form.QuickSpan",
+                "Form.QuickSpanString",
+                "Form.Span",
+                "Form.SpanString",
+                "Form.String",
+                "Form.Transform",
+                "Iter.Init",
+                "Iter.InitString",
+                "Iter.Next",
+                "Iter.Seek",
+                "nextComposed",
+                "normReader.Read",
+                "normWriter.Write"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "references": [
+      {
+        "type": "REPORT",
+        "url": "https://go.dev/issue/80142"
+      },
+      {
+        "type": "FIX",
+        "url": "https://go.dev/cl/794100"
+      }
+    ],
+    "credits": [
+      {
+        "name": "Viky Choi (\"vikychoi\" on GitHub)"
+      }
+    ],
+    "database_specific": {
+      "url": "https://pkg.go.dev/vuln/GO-2026-5970",
+      "review_status": "REVIEWED"
+    }
+  }
+}
+{
+  "osv": {
+    "schema_version": "1.3.1",
+    "id": "GO-2026-6629",
+    "modified": "2026-10-07T14:09:43Z",
+    "published": "2026-10-07T14:09:43Z",
+    "aliases": [
+      "CVE-2026-56851"
+    ],
+    "summary": "Panic parsing crafted input in x/text/secure/precis in golang.org/x/text",
+    "details": "The Nickname profile can panic with an out-of-bounds slice error when transforming crafted input into a short destination buffer.",
+    "affected": [
+      {
+        "package": {
+          "name": "golang.org/x/text",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.41.0"
+              }
+            ]
+          }
+        ],
+        "ecosystem_specific": {
+          "imports": [
+            {
+              "path": "golang.org/x/text/secure/precis",
+              "symbols": [
+                "Profile.Append",
+                "Profile.AppendCompareKey",
+                "Profile.Bytes",
+                "Profile.Compare",
+                "Profile.CompareKey",
+                "Profile.NewTransformer",
+                "Profile.String",
+                "Transformer.Bytes",
+                "Transformer.String",
+                "Transformer.Transform",
+                "nickAdditionalMapping.Transform"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "references": [
+      {
+        "type": "FIX",
+        "url": "https://go.dev/cl/793360"
+      },
+      {
+        "type": "REPORT",
+        "url": "https://go.dev/issue/80112"
+      }
+    ],
+    "credits": [
+      {
+        "name": "Omkhar Arasaratnam (GitHub: omkhar)"
+      }
+    ],
+    "database_specific": {
+      "url": "https://pkg.go.dev/vuln/GO-2026-6629",
+      "review_status": "REVIEWED"
+    }
+  }
+}
+{
+  "osv": {
+    "schema_version": "1.3.1",
+    "id": "GO-2026-6859",
+    "modified": "2026-11-11T02:51:11Z",
+    "published": "2026-11-11T02:51:11Z",
+    "aliases": [
+      "CVE-2026-97054"
+    ],
+    "summary": "HTTP/1 server crash due to MaxBytesReader header race in net/http",
+    "details": "For HTTP/1 servers, when MaxBytesReader's limit is exceeded, \"Connection: close\" header is automatically set without synchronization, which might race with another header being set explicitly in the server handler. As a result, an HTTP/1 server that utilizes MaxBytesReader or MaxBytesHandler can crash due to runtime panic if its handler reads the request body concurrently with writing the response header.",
+    "affected": [
+      {
+        "package": {
+          "name": "stdlib",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "1.26.11"
+              },
+              {
+                "introduced": "1.27.0-0"
+              },
+              {
+                "fixed": "1.27.4"
+              }
+            ]
+          }
+        ],
+        "ecosystem_specific": {
+          "imports": [
+            {
+              "path": "net/http",
+              "symbols": [
+                "CanonicalHeaderKey",
+                "Client.CloseIdleConnections",
+                "Client.Do",
+                "Client.Get",
+                "Client.Head",
+                "Client.Post",
+                "Client.PostForm",
+                "ClientConn.Close",
+                "ClientConn.RoundTrip",
+                "Cookie.String",
+                "Cookie.Valid",
+                "CrossOriginProtection.AddInsecureBypassPattern",
+                "CrossOriginProtection.AddTrustedOrigin",
+                "CrossOriginProtection.Check",
+                "Dir.Open",
+                "Error",
+                "Get",
+                "Handle",
+                "HandleFunc",
+                "HandlerFunc.ServeHTTP",
+                "Head",
+                "Header.Add",
+                "Header.Del",
+                "Header.Get",
+                "Header.Set",
+                "Header.Values",
+                "Header.Write",
+                "Header.WriteSubset",
+                "ListenAndServe",
+                "ListenAndServeTLS",
+                "NewRequest",
+                "NewRequestWithContext",
+                "NotFound",
+                "ParseCookie",
+                "ParseSetCookie",
+                "ParseTime",
+                "Post",
+                "PostForm",
+                "ProxyFromEnvironment",
+                "ReadRequest",
+                "ReadResponse",
+                "Redirect",
+                "Request.AddCookie",
+                "Request.BasicAuth",
+                "Request.Cookie",
+                "Request.Cookies",
+                "Request.CookiesNamed",
+                "Request.FormFile",
+                "Request.FormValue",
+                "Request.MultipartReader",
+                "Request.ParseForm",
+                "Request.ParseMultipartForm",
+                "Request.PostFormValue",
+                "Request.Referer",
+                "Request.SetBasicAuth",
+                "Request.UserAgent",
+                "Request.Write",
+                "Request.WriteProxy",
+                "Response.Cookies",
+                "Response.Location",
+                "Response.Write",
+                "ResponseController.EnableFullDuplex",
+                "ResponseController.Flush",
+                "ResponseController.Hijack",
+                "ResponseController.SetReadDeadline",
+                "ResponseController.SetWriteDeadline",
+                "Serve",
+                "ServeContent",
+                "ServeFile",
+                "ServeFileFS",
+                "ServeMux.Handle",
+                "ServeMux.HandleFunc",
+                "ServeMux.ServeHTTP",
+                "ServeTLS",
+                "Server.Close",
+                "Server.ListenAndServe",
+                "Server.ListenAndServeTLS",
+                "Server.Serve",
+                "Server.ServeTLS",
+                "Server.SetKeepAlivesEnabled",
+                "Server.Shutdown",
+                "SetCookie",
+                "Transport.CancelRequest",
+                "Transport.Clone",
+                "Transport.CloseIdleConnections",
+                "Transport.NewClientConn",
+                "Transport.RoundTrip",
+                "body.Close",
+                "body.Read",
+                "bodyEOFSignal.Close",
+                "bodyEOFSignal.Read",
+                "bodyLocked.Read",
+                "bufioFlushWriter.Write",
+                "cancelTimerBody.Close",
+                "cancelTimerBody.Read",
+                "checkConnErrorWriter.Write",
+                "chunkWriter.Write",
+                "connReader.Read",
+                "connectMethodKey.String",
+                "expectContinueReader.Close",
+                "expectContinueReader.Read",
+                "extraHeader.Write",
+                "fileHandler.ServeHTTP",
+                "fileTransport.RoundTrip",
+                "globalOptionsHandler.ServeHTTP",
+                "gzipReader.Close",
+                "gzipReader.Read",
+                "http1ClientConn.Close",
+                "http1ClientConn.RoundTrip",
+                "http2ClientConn.RoundTrip",
+                "http2Handler.ServeHTTP",
+                "http2ResponseWriter.Flush",
+                "http2ResponseWriter.FlushError",
+                "http2ResponseWriter.Push",
+                "http2RoundTripper.RoundTrip",
+                "http3ServerHandler.ServeHTTP",
+                "initALPNRequest.ServeHTTP",
+                "loggingConn.Close",
+                "loggingConn.Read",
+                "loggingConn.Write",
+                "maxBytesReader.Close",
+                "maxBytesReader.Read",
+                "onceCloseListener.Close",
+                "persistConn.Read",
+                "persistConnWriter.ReadFrom",
+                "persistConnWriter.Write",
+                "populateResponse.Write",
+                "populateResponse.WriteHeader",
+                "readTrackingBody.Close",
+                "readTrackingBody.Read",
+                "readWriteCloserBody.CloseWrite",
+                "readWriteCloserBody.Read",
+                "redirectHandler.ServeHTTP",
+                "response.Flush",
+                "response.FlushError",
+                "response.Hijack",
+                "response.ReadFrom",
+                "response.Write",
+                "response.WriteHeader",
+                "response.WriteString",
+                "serverHandler.ServeHTTP",
+                "socksDialer.DialWithConn",
+                "socksUsernamePassword.Authenticate",
+                "stringWriter.WriteString",
+                "timeoutHandler.ServeHTTP",
+                "timeoutWriter.Write",
+                "timeoutWriter.WriteHeader",
+                "transportReadFromServerError.Error",
+                "unencryptedHTTP2Request.ServeHTTP"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "references": [
+      {
+        "type": "FIX",
+        "url": "https://go.dev/cl/862185"
+      },
+      {
+        "type": "REPORT",
+        "url": "https://go.dev/issue/82563"
+      },
+      {
+        "type": "WEB",
+        "url": "https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM"
+      }
+    ],
+    "credits": [
+      {
+        "name": "Jakub Ciolek (https://ciolek.dev)"
+      }
+    ],
+    "database_specific": {
+      "url": "https://pkg.go.dev/vuln/GO-2026-6859",
+      "review_status": "REVIEWED"
+    }
+  }
+}
+{
+  "progress": {
+    "message": "Checking the code against the vulnerabilities..."
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2021-0113",
+    "fixed_version": "v0.3.7",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.5"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2022-1059",
+    "fixed_version": "v0.3.8",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.5"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-5970",
+    "fixed_version": "v0.39.0",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.5"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6629",
+    "fixed_version": "v0.41.0",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.5"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2021-0113",
+    "fixed_version": "v0.3.7",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.5",
+        "package": "golang.org/x/text/language"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2022-1059",
+    "fixed_version": "v0.3.8",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.5",
+        "package": "golang.org/x/text/language"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http"
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Close",
+        "receiver": "*onceCloseListener",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 128213,
+          "line": 3955,
+          "column": 30
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "close",
+        "receiver": "*onceCloseListener",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 128344,
+          "line": 3960,
+          "column": 71
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "doSlow",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2517,
+          "line": 78,
+          "column": 4
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "Do",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2390,
+          "line": 69,
+          "column": 11
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "internal/godebug",
+        "function": "IncNonDefault",
+        "receiver": "*Setting",
+        "position": {
+          "filename": "src/internal/godebug/godebug.go",
+          "offset": 4272,
+          "line": 122,
+          "column": 21
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init#2",
+        "position": {
+          "filename": "src/net/http/servemux121.go",
+          "offset": 1017,
+          "line": 34,
+          "column": 29
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init",
+        "position": {
+          "filename": "src/net/http/client.go",
+          "offset": 303,
+          "line": 10,
+          "column": 1
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "init",
+        "position": {
+          "filename": "main.go",
+          "offset": 31,
+          "line": 5,
+          "column": 2
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2021-0113",
+    "fixed_version": "v0.3.7",
+    "trace": [
+      {
+        "module": "golang.org/x/text",
+        "version": "v0.3.5",
+        "package": "golang.org/x/text/language",
+        "function": "Parse",
+        "position": {
+          "filename": "language/parse.go",
+          "offset": 1121,
+          "line": 33,
+          "column": 6
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 117,
+          "line": 11,
+          "column": 28
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Del",
+        "receiver": "Header",
+        "position": {
+          "filename": "src/net/http/header.go",
+          "offset": 2417,
+          "line": 80,
+          "column": 17
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "writeHeader",
+        "receiver": "*http2responseWriterState",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 240804,
+          "line": 7056,
+          "column": 9
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "WriteHeader",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 240407,
+          "line": 7037,
+          "column": 17
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 242142,
+          "line": 7110,
+          "column": 16
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 241760,
+          "line": 7096,
+          "column": 16
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintln",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9227,
+          "line": 306,
+          "column": 18
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9555,
+          "line": 315,
+          "column": 17
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 136,
+          "line": 12,
+          "column": 13
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Read",
+        "receiver": "*connReader",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 25982,
+          "line": 779,
+          "column": 23
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "bufio",
+        "function": "Read",
+        "receiver": "*Reader",
+        "position": {
+          "filename": "src/bufio/bufio.go",
+          "offset": 6036,
+          "line": 231,
+          "column": 24
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "io",
+        "function": "ReadAtLeast",
+        "position": {
+          "filename": "src/io/io.go",
+          "offset": 12184,
+          "line": 335,
+          "column": 19
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "io",
+        "function": "ReadFull",
+        "position": {
+          "filename": "src/io/io.go",
+          "offset": 12810,
+          "line": 354,
+          "column": 20
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net",
+        "function": "readLine",
+        "receiver": "*file",
+        "position": {
+          "filename": "src/net/parse.go",
+          "offset": 1021,
+          "line": 55,
+          "column": 24
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net",
+        "function": "readServices",
+        "position": {
+          "filename": "src/net/port_unix.go",
+          "offset": 465,
+          "line": 25,
+          "column": 31
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "doSlow",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2517,
+          "line": 78,
+          "column": 4
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "Do",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2390,
+          "line": 69,
+          "column": 11
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "internal/godebug",
+        "function": "IncNonDefault",
+        "receiver": "*Setting",
+        "position": {
+          "filename": "src/internal/godebug/godebug.go",
+          "offset": 4272,
+          "line": 122,
+          "column": 21
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init#2",
+        "position": {
+          "filename": "src/net/http/servemux121.go",
+          "offset": 1017,
+          "line": 34,
+          "column": 29
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init",
+        "position": {
+          "filename": "src/net/http/client.go",
+          "offset": 303,
+          "line": 10,
+          "column": 1
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "init",
+        "position": {
+          "filename": "main.go",
+          "offset": 31,
+          "line": 5,
+          "column": 2
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*response",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 51920,
+          "line": 1630,
+          "column": 20
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintln",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9227,
+          "line": 306,
+          "column": 18
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9555,
+          "line": 315,
+          "column": 17
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 136,
+          "line": 12,
+          "column": 13
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Get",
+        "receiver": "Header",
+        "position": {
+          "filename": "src/net/http/header.go",
+          "offset": 1515,
+          "line": 49,
+          "column": 17
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "writeChunk",
+        "receiver": "*http2responseWriterState",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 231272,
+          "line": 6755,
+          "column": 31
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "http2chunkWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 229721,
+          "line": 6701,
+          "column": 28
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "bufio",
+        "function": "Write",
+        "receiver": "*Writer",
+        "position": {
+          "filename": "src/bufio/bufio.go",
+          "offset": 19028,
+          "line": 682,
+          "column": 25
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 242532,
+          "line": 7122,
+          "column": 22
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 241760,
+          "line": 7096,
+          "column": 16
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintln",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9227,
+          "line": 306,
+          "column": 18
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9555,
+          "line": 315,
+          "column": 17
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 136,
+          "line": 12,
+          "column": 13
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "ListenAndServe",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 120949,
+          "line": 3693,
+          "column": 6
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 167,
+          "line": 13,
+          "column": 21
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "checkConnErrorWriter",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 131068,
+          "line": 4056,
+          "column": 31
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "bufio",
+        "function": "Write",
+        "receiver": "*Writer",
+        "position": {
+          "filename": "src/bufio/bufio.go",
+          "offset": 19028,
+          "line": 682,
+          "column": 25
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 242532,
+          "line": 7122,
+          "column": 22
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 241760,
+          "line": 7096,
+          "column": 16
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintln",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9227,
+          "line": 306,
+          "column": 18
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9555,
+          "line": 315,
+          "column": 17
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 136,
+          "line": 12,
+          "column": 13
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*loggingConn",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 130234,
+          "line": 4028,
+          "column": 23
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintf",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 6683,
+          "line": 225,
+          "column": 18
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "writeDebug",
+        "receiver": "http2FrameHeader",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 74819,
+          "line": 1820,
+          "column": 16
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "String",
+        "receiver": "http2FrameHeader",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 74361,
+          "line": 1798,
+          "column": 14
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "handleMethods",
+        "receiver": "*pp",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 18503,
+          "line": 674,
+          "column": 25
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "printArg",
+        "receiver": "*pp",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 20223,
+          "line": 750,
+          "column": 22
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "doPrintln",
+        "receiver": "*pp",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 32507,
+          "line": 1218,
+          "column": 13
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintln",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9206,
+          "line": 305,
+          "column": 13
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9555,
+          "line": 315,
+          "column": 17
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 136,
+          "line": 12,
+          "column": 13
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Read",
+        "receiver": "*loggingConn",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 130442,
+          "line": 4035,
+          "column": 23
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "io",
+        "function": "ReadAtLeast",
+        "position": {
+          "filename": "src/io/io.go",
+          "offset": 12184,
+          "line": 335,
+          "column": 19
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "io",
+        "function": "ReadFull",
+        "position": {
+          "filename": "src/io/io.go",
+          "offset": 12810,
+          "line": 354,
+          "column": 20
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net",
+        "function": "readLine",
+        "receiver": "*file",
+        "position": {
+          "filename": "src/net/parse.go",
+          "offset": 1021,
+          "line": 55,
+          "column": 24
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net",
+        "function": "readServices",
+        "position": {
+          "filename": "src/net/port_unix.go",
+          "offset": 465,
+          "line": 25,
+          "column": 31
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "doSlow",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2517,
+          "line": 78,
+          "column": 4
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "Do",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2390,
+          "line": 69,
+          "column": 11
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "internal/godebug",
+        "function": "IncNonDefault",
+        "receiver": "*Setting",
+        "position": {
+          "filename": "src/internal/godebug/godebug.go",
+          "offset": 4272,
+          "line": 122,
+          "column": 21
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init#2",
+        "position": {
+          "filename": "src/net/http/servemux121.go",
+          "offset": 1017,
+          "line": 34,
+          "column": 29
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init",
+        "position": {
+          "filename": "src/net/http/client.go",
+          "offset": 303,
+          "line": 10,
+          "column": 1
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "init",
+        "position": {
+          "filename": "main.go",
+          "offset": 31,
+          "line": 5,
+          "column": 2
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "CanonicalHeaderKey",
+        "position": {
+          "filename": "src/net/http/header.go",
+          "offset": 6575,
+          "line": 234,
+          "column": 6
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "promoteUndeclaredTrailers",
+        "receiver": "*http2responseWriterState",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 236335,
+          "line": 6888,
+          "column": 39
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "writeChunk",
+        "receiver": "*http2responseWriterState",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 231124,
+          "line": 6748,
+          "column": 32
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "http2chunkWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 229721,
+          "line": 6701,
+          "column": 28
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "bufio",
+        "function": "Write",
+        "receiver": "*Writer",
+        "position": {
+          "filename": "src/bufio/bufio.go",
+          "offset": 19028,
+          "line": 682,
+          "column": 25
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 242532,
+          "line": 7122,
+          "column": 22
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 241760,
+          "line": 7096,
+          "column": 16
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintln",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9227,
+          "line": 306,
+          "column": 18
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9555,
+          "line": 315,
+          "column": 17
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 136,
+          "line": 12,
+          "column": 13
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*chunkWriter",
+        "position": {
+          "filename": "src/net/http/server.go",
+          "offset": 13573,
+          "line": 376,
+          "column": 24
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "bufio",
+        "function": "Write",
+        "receiver": "*Writer",
+        "position": {
+          "filename": "src/bufio/bufio.go",
+          "offset": 19028,
+          "line": 682,
+          "column": 25
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 242532,
+          "line": 7122,
+          "column": 22
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Write",
+        "receiver": "*http2responseWriter",
+        "position": {
+          "filename": "src/net/http/h2_bundle.go",
+          "offset": 241760,
+          "line": 7096,
+          "column": 16
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Fprintln",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9227,
+          "line": 306,
+          "column": 18
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "fmt",
+        "function": "Println",
+        "position": {
+          "filename": "src/fmt/print.go",
+          "offset": 9555,
+          "line": 315,
+          "column": 17
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "main",
+        "position": {
+          "filename": "main.go",
+          "offset": 136,
+          "line": 12,
+          "column": 13
+        }
+      }
+    ]
+  }
+}
+{
+  "finding": {
+    "osv": "GO-2026-6859",
+    "fixed_version": "v1.26.11",
+    "trace": [
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "Read",
+        "receiver": "*bodyEOFSignal",
+        "position": {
+          "filename": "src/net/http/transport.go",
+          "offset": 95240,
+          "line": 3069,
+          "column": 26
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "io",
+        "function": "ReadAtLeast",
+        "position": {
+          "filename": "src/io/io.go",
+          "offset": 12184,
+          "line": 335,
+          "column": 19
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "io",
+        "function": "ReadFull",
+        "position": {
+          "filename": "src/io/io.go",
+          "offset": 12810,
+          "line": 354,
+          "column": 20
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net",
+        "function": "readLine",
+        "receiver": "*file",
+        "position": {
+          "filename": "src/net/parse.go",
+          "offset": 1021,
+          "line": 55,
+          "column": 24
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net",
+        "function": "readServices",
+        "position": {
+          "filename": "src/net/port_unix.go",
+          "offset": 465,
+          "line": 25,
+          "column": 31
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "doSlow",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2517,
+          "line": 78,
+          "column": 4
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "sync",
+        "function": "Do",
+        "receiver": "*Once",
+        "position": {
+          "filename": "src/sync/once.go",
+          "offset": 2390,
+          "line": 69,
+          "column": 11
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "internal/godebug",
+        "function": "IncNonDefault",
+        "receiver": "*Setting",
+        "position": {
+          "filename": "src/internal/godebug/godebug.go",
+          "offset": 4272,
+          "line": 122,
+          "column": 21
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init#2",
+        "position": {
+          "filename": "src/net/http/servemux121.go",
+          "offset": 1017,
+          "line": 34,
+          "column": 29
+        }
+      },
+      {
+        "module": "stdlib",
+        "version": "v1.26.10",
+        "package": "net/http",
+        "function": "init",
+        "position": {
+          "filename": "src/net/http/client.go",
+          "offset": 303,
+          "line": 10,
+          "column": 1
+        }
+      },
+      {
+        "module": "example.com/affected",
+        "package": "example.com/affected",
+        "function": "init",
+        "position": {
+          "filename": "main.go",
+          "offset": 31,
+          "line": 5,
+          "column": 2
+        }
+      }
+    ]
+  }
+}
