@@ -114,3 +114,113 @@ func TestFetch(t *testing.T) {
 		t.Errorf("tag checkout b.txt error = %v, want not exist", err)
 	}
 }
+
+func TestFetchWithoutTags(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	src := t.TempDir()
+	run(t, src, "init", "--quiet", "-b", "main")
+	main := commitFile(t, src, "a.txt", "a")
+
+	root := t.TempDir()
+	fetcher := Fetcher{Root: root, Timeout: 30 * time.Second}
+	refs, err := fetcher.Fetch(context.Background(), Repo{Name: "repo", URL: src})
+	if err != nil {
+		t.Fatalf("Fetch() error = %v", err)
+	}
+
+	want := []Ref{
+		{Name: "main", Commit: main, Dir: filepath.Join(root, "refs", "repo", "main")},
+	}
+	if len(refs) != len(want) {
+		t.Fatalf("Fetch() returned %d refs, want %d: %#v", len(refs), len(want), refs)
+	}
+	for i, wantRef := range want {
+		if refs[i].Name != wantRef.Name {
+			t.Errorf("Fetch() ref %d name = %q, want %q", i, refs[i].Name, wantRef.Name)
+		}
+		if refs[i].Commit != wantRef.Commit {
+			t.Errorf("Fetch() ref %d commit = %q, want %q", i, refs[i].Commit, wantRef.Commit)
+		}
+		if refs[i].Dir != wantRef.Dir {
+			t.Errorf("Fetch() ref %d dir = %q, want %q", i, refs[i].Dir, wantRef.Dir)
+		}
+	}
+}
+
+func TestFetchFollowsTheRemote(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	src := t.TempDir()
+	run(t, src, "init", "--quiet", "-b", "main")
+	old := commitFile(t, src, "a.txt", "a")
+	run(t, src, "tag", "v0.9.9")
+	moved := commitFile(t, src, "b.txt", "b")
+	if old == moved {
+		t.Fatal("old and moved commits are equal, want different commits")
+	}
+	run(t, src, "tag", "v0.9.10")
+
+	root := t.TempDir()
+	fetcher := Fetcher{Root: root, Timeout: 30 * time.Second}
+	repo := Repo{Name: "repo", URL: src}
+	if _, err := fetcher.Fetch(context.Background(), repo); err != nil {
+		t.Fatalf("first Fetch() error = %v", err)
+	}
+
+	mainDir := filepath.Join(root, "refs", "repo", "main")
+	if err := os.WriteFile(filepath.Join(mainDir, "stale.txt"), []byte("stale"), 0o644); err != nil {
+		t.Fatalf("write stale file: %v", err)
+	}
+
+	run(t, src, "tag", "-d", "v0.9.10")
+	run(t, src, "tag", "-f", "v0.9.9", moved)
+	run(t, src, "rm", "--quiet", "a.txt")
+	run(t, src, "commit", "--quiet", "-m", "remove")
+	main := run(t, src, "rev-parse", "HEAD")
+
+	refs, err := fetcher.Fetch(context.Background(), repo)
+	if err != nil {
+		t.Fatalf("second Fetch() error = %v", err)
+	}
+
+	want := []Ref{
+		{Name: "main", Commit: main, Dir: mainDir},
+		{Name: "v0.9.9", Commit: moved, Dir: filepath.Join(root, "refs", "repo", "v0.9.9")},
+	}
+	if len(refs) != len(want) {
+		t.Fatalf("second Fetch() returned %d refs, want %d: %#v", len(refs), len(want), refs)
+	}
+	for i, wantRef := range want {
+		if refs[i].Name != wantRef.Name {
+			t.Errorf("second Fetch() ref %d name = %q, want %q", i, refs[i].Name, wantRef.Name)
+		}
+		if refs[i].Commit != wantRef.Commit {
+			t.Errorf("second Fetch() ref %d commit = %q, want %q", i, refs[i].Commit, wantRef.Commit)
+		}
+		if refs[i].Dir != wantRef.Dir {
+			t.Errorf("second Fetch() ref %d dir = %q, want %q", i, refs[i].Dir, wantRef.Dir)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(mainDir, "b.txt")); err != nil {
+		t.Errorf("main checkout b.txt: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(mainDir, "a.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("main checkout a.txt error = %v, want not exist", err)
+	}
+	if _, err := os.Stat(filepath.Join(mainDir, "stale.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("main checkout stale.txt error = %v, want not exist", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "refs", "repo", "v0.9.10")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("v0.9.10 checkout error = %v, want not exist", err)
+	}
+	tagDir := filepath.Join(root, "refs", "repo", "v0.9.9")
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if _, err := os.Stat(filepath.Join(tagDir, name)); err != nil {
+			t.Errorf("tag checkout %s: %v", name, err)
+		}
+	}
+}
