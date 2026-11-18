@@ -13,6 +13,25 @@ The scan keeps its clones under `~/.cache/ops/` (`$XDG_CACHE_HOME/ops/` when `XD
 
 The whole directory can be deleted. The next run clones the repositories again.
 
+### State
+
+What earlier notifications reported is kept in `~/.local/state/ops/state.json` (`$XDG_STATE_HOME/ops/state.json` when `XDG_STATE_HOME` is set). For each vulnerability ID it lists the modules and the fixed version reported for each one (`""` while there is none):
+
+```json
+{
+  "vulns": {
+    "GO-2023-2102": {
+      "golang.org/x/net": "v0.17.0",
+      "stdlib": "v1.21.3"
+    }
+  }
+}
+```
+
+- The file is written to a temporary file in the same directory and renamed, so it is never half written.
+- Each notification is recorded right after its e-mail is sent. A notification whose e-mail could not be sent is not recorded and is sent again on the next run.
+- A missing file is the first run. A file that cannot be read or parsed stops the run with an error e-mail. Do not delete or reset it: every vulnerability would be reported again.
+
 ### Go and govulncheck
 
 Each ref is scanned with `govulncheck -format json` and the Go of the `toolchain` line of its `go.mod`, set through `GOTOOLCHAIN`. A ref without a `toolchain` line is scanned with the toolchain of ops's own `go.mod`.
