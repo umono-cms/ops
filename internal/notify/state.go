@@ -1,0 +1,102 @@
+// Package notify decides which vulnerabilities produce an e-mail and keeps what was already reported.
+package notify
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// State is what earlier notifications reported. It is kept on the VPS between runs.
+type State struct {
+	// Vulns maps a vulnerability ID to its modules and the fixed version
+	// reported for each module ("" while no fixed version was reported).
+	Vulns map[string]map[string]string `json:"vulns"`
+}
+
+// DefaultPath is the state file on the VPS: ops/state.json under
+// $XDG_STATE_HOME, or under ~/.local/state when XDG_STATE_HOME is unset or not absolute.
+func DefaultPath() (string, error) {
+	if dir := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "ops", "state.json"), nil
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("home directory: %w", err)
+	}
+
+	return filepath.Join(home, ".local", "state", "ops", "state.json"), nil
+}
+
+// Load reads the state file. A missing file is the first run and returns an
+// empty State. A file that cannot be read or is not valid JSON is an error:
+// the state is never reset, or every vulnerability would be reported again.
+func Load(path string) (State, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return State{Vulns: map[string]map[string]string{}}, nil
+		}
+		return State{}, fmt.Errorf("read %s: %w", path, err)
+	}
+
+	var s State
+	if err := json.Unmarshal(data, &s); err != nil {
+		return State{}, fmt.Errorf("parse %s: %w", path, err)
+	}
+
+	if s.Vulns == nil {
+		s.Vulns = map[string]map[string]string{}
+	}
+
+	return s, nil
+}
+
+// Save writes the state file atomically: it writes a temporary file in the
+// same directory and renames it, so a crash never leaves a half written file.
+func Save(path string, s State) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", dir, err)
+	}
+
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode state: %w", err)
+	}
+	data = append(data, '\n')
+
+	tmp, err := os.CreateTemp(dir, ".state-*.json")
+	if err != nil {
+		return fmt.Errorf("create temporary file in %s: %w", dir, err)
+	}
+	name := tmp.Name()
+
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return fmt.Errorf("sync %s: %w", name, err)
+	}
+
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return fmt.Errorf("close %s: %w", name, err)
+	}
+
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return fmt.Errorf("rename %s to %s: %w", name, path, err)
+	}
+
+	return nil
+}
