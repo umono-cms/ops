@@ -29,6 +29,7 @@ What earlier notifications reported is kept in `~/.local/state/ops/state.json` (
 ```
 
 - The file is written to a temporary file in the same directory and renamed, so it is never half written.
+- Each notification is recorded right after its e-mail is sent. A notification whose e-mail could not be sent is not recorded and is sent again on the next run.
 - A missing file is the first run. A file that cannot be read or parsed stops the run with an error e-mail. Do not delete or reset it: every vulnerability would be reported again.
 
 ### Go and govulncheck
