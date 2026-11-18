@@ -29,12 +29,9 @@ type Notification struct {
 	Affected []Affected
 }
 
-// Select decides which vulnerabilities of records produce a notification and
-// returns the state to save after the notifications are sent. It does not
-// change state.
-func Select(state State, records []scan.Record) ([]Notification, State) {
-	next := copyState(state)
-
+// Select decides which vulnerabilities of records produce a notification. It
+// does not change state.
+func Select(state State, records []scan.Record) []Notification {
 	affected := map[string][]Affected{}
 	fixed := map[string]map[string]string{}
 	for _, record := range records {
@@ -80,12 +77,6 @@ func Select(state State, records []scan.Record) ([]Notification, State) {
 
 		reported, known := state.Vulns[id]
 		if !known {
-			modules := map[string]string{}
-			for module, version := range fixed[id] {
-				modules[module] = version
-			}
-			next.Vulns[id] = modules
-
 			notifications = append(notifications, Notification{
 				ID:       id,
 				New:      true,
@@ -99,7 +90,6 @@ func Select(state State, records []scan.Record) ([]Notification, State) {
 			if reported[module] != "" {
 				continue
 			}
-			next.Vulns[id][module] = version
 			if version != "" {
 				newFixes = append(newFixes, module)
 			}
@@ -116,11 +106,32 @@ func Select(state State, records []scan.Record) ([]Notification, State) {
 		})
 	}
 
-	return notifications, next
+	return notifications
 }
 
-// copyState copies the state, including the maps, so that Select never
-// changes the state it got.
+// Mark returns state with n recorded as reported, to save after the e-mail of
+// n is sent. Only n's vulnerability changes, so a notification that could not
+// be sent is selected again. It does not change state.
+func Mark(state State, n Notification) State {
+	next := copyState(state)
+
+	modules, ok := next.Vulns[n.ID]
+	if !ok {
+		modules = map[string]string{}
+		next.Vulns[n.ID] = modules
+	}
+
+	for _, a := range n.Affected {
+		if modules[a.Module] == "" {
+			modules[a.Module] = a.FixedVersion
+		}
+	}
+
+	return next
+}
+
+// copyState copies the state, including the maps, so that Select and Mark
+// never change the state they got.
 func copyState(state State) State {
 	next := State{Vulns: make(map[string]map[string]string, len(state.Vulns))}
 	for id, modules := range state.Vulns {

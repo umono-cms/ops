@@ -12,6 +12,14 @@ func rec(repo, ref string, vulns ...scan.Vuln) scan.Record {
 	return scan.Record{Repo: repo, Ref: ref, Vulns: vulns}
 }
 
+func markAll(state State, notifications []Notification) State {
+	for _, n := range notifications {
+		state = Mark(state, n)
+	}
+
+	return state
+}
+
 func TestSelectNewVulnerabilityInTwoRefs(t *testing.T) {
 	vuln := scan.Vuln{ID: "GO-2026-6859", Module: "stdlib", FixedVersion: "v1.26.11"}
 	records := []scan.Record{
@@ -20,7 +28,7 @@ func TestSelectNewVulnerabilityInTwoRefs(t *testing.T) {
 	}
 	state := State{Vulns: map[string]map[string]string{}}
 
-	got, next := Select(state, records)
+	got := Select(state, records)
 	want := []Notification{{
 		ID:  "GO-2026-6859",
 		New: true,
@@ -36,11 +44,12 @@ func TestSelectNewVulnerabilityInTwoRefs(t *testing.T) {
 	wantNext := State{Vulns: map[string]map[string]string{
 		"GO-2026-6859": {"stdlib": "v1.26.11"},
 	}}
+	next := markAll(state, got)
 	if !reflect.DeepEqual(next, wantNext) {
-		t.Errorf("Select() next = %+v, want %+v", next, wantNext)
+		t.Errorf("markAll() next = %+v, want %+v", next, wantNext)
 	}
 
-	got, _ = Select(next, records)
+	got = Select(next, records)
 	if len(got) != 0 {
 		t.Errorf("Select() = %+v, want %+v", got, []Notification(nil))
 	}
@@ -55,7 +64,7 @@ func TestSelectNewVulnerabilityInTwoModules(t *testing.T) {
 	}
 	state := State{Vulns: map[string]map[string]string{}}
 
-	got, next := Select(state, records)
+	got := Select(state, records)
 	want := []Notification{{
 		ID:  "GO-2023-2102",
 		New: true,
@@ -74,8 +83,9 @@ func TestSelectNewVulnerabilityInTwoModules(t *testing.T) {
 			"stdlib":           "v1.21.3",
 		},
 	}}
+	next := markAll(state, got)
 	if !reflect.DeepEqual(next, wantNext) {
-		t.Errorf("Select() next = %+v, want %+v", next, wantNext)
+		t.Errorf("markAll() next = %+v, want %+v", next, wantNext)
 	}
 }
 
@@ -85,7 +95,7 @@ func TestSelectFixedVersionAppears(t *testing.T) {
 		rec("umono", "main", scan.Vuln{ID: "GO-2022-0646", Module: "github.com/aws/aws-sdk-go"}),
 	}
 
-	got, next := Select(state, records)
+	got := Select(state, records)
 	want := []Notification{{
 		ID:  "GO-2022-0646",
 		New: true,
@@ -100,23 +110,25 @@ func TestSelectFixedVersionAppears(t *testing.T) {
 	wantNext := State{Vulns: map[string]map[string]string{
 		"GO-2022-0646": {"github.com/aws/aws-sdk-go": ""},
 	}}
+	next := markAll(state, got)
 	if !reflect.DeepEqual(next, wantNext) {
-		t.Errorf("Select() next = %+v, want %+v", next, wantNext)
+		t.Errorf("markAll() next = %+v, want %+v", next, wantNext)
 	}
 
-	got, next = Select(next, records)
+	got = Select(next, records)
 	if len(got) != 0 {
 		t.Errorf("Select() = %+v, want %+v", got, []Notification(nil))
 	}
+	next = markAll(next, got)
 	if !reflect.DeepEqual(next, wantNext) {
-		t.Errorf("Select() next = %+v, want %+v", next, wantNext)
+		t.Errorf("markAll() next = %+v, want %+v", next, wantNext)
 	}
 
 	fixed := []scan.Record{
 		rec("umono", "main", scan.Vuln{ID: "GO-2022-0646", Module: "github.com/aws/aws-sdk-go", FixedVersion: "v1.56.0"}),
 	}
 
-	got, next = Select(next, fixed)
+	got = Select(next, fixed)
 	want = []Notification{{
 		ID:       "GO-2022-0646",
 		New:      false,
@@ -132,11 +144,12 @@ func TestSelectFixedVersionAppears(t *testing.T) {
 	wantNext = State{Vulns: map[string]map[string]string{
 		"GO-2022-0646": {"github.com/aws/aws-sdk-go": "v1.56.0"},
 	}}
+	next = markAll(next, got)
 	if !reflect.DeepEqual(next, wantNext) {
-		t.Errorf("Select() next = %+v, want %+v", next, wantNext)
+		t.Errorf("markAll() next = %+v, want %+v", next, wantNext)
 	}
 
-	got, _ = Select(next, fixed)
+	got = Select(next, fixed)
 	if len(got) != 0 {
 		t.Errorf("Select() = %+v, want %+v", got, []Notification(nil))
 	}
@@ -153,20 +166,18 @@ func TestSelectFixedVersionOfASecondModuleAppears(t *testing.T) {
 		),
 	}
 
-	got, next := Select(state, records)
+	got := Select(state, records)
 	want := []Notification(nil)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Select() = %+v, want %+v", got, want)
 	}
 
 	wantNext := State{Vulns: map[string]map[string]string{
-		"GO-2023-2102": {
-			"golang.org/x/net": "",
-			"stdlib":           "v1.21.3",
-		},
+		"GO-2023-2102": {"stdlib": "v1.21.3"},
 	}}
+	next := markAll(state, got)
 	if !reflect.DeepEqual(next, wantNext) {
-		t.Errorf("Select() next = %+v, want %+v", next, wantNext)
+		t.Errorf("markAll() next = %+v, want %+v", next, wantNext)
 	}
 
 	fixed := []scan.Record{
@@ -176,7 +187,7 @@ func TestSelectFixedVersionOfASecondModuleAppears(t *testing.T) {
 		),
 	}
 
-	got, next = Select(next, fixed)
+	got = Select(next, fixed)
 	want = []Notification{{
 		ID:       "GO-2023-2102",
 		New:      false,
@@ -196,8 +207,9 @@ func TestSelectFixedVersionOfASecondModuleAppears(t *testing.T) {
 			"stdlib":           "v1.21.3",
 		},
 	}}
+	next = markAll(next, got)
 	if !reflect.DeepEqual(next, wantNext) {
-		t.Errorf("Select() next = %+v, want %+v", next, wantNext)
+		t.Errorf("markAll() next = %+v, want %+v", next, wantNext)
 	}
 }
 
@@ -211,7 +223,7 @@ func TestSelectKnownVulnerabilityInANewModuleWithAFix(t *testing.T) {
 		),
 	}
 
-	got, _ := Select(state, records)
+	got := Select(state, records)
 	want := []Notification{{
 		ID:       "GO-2023-2102",
 		New:      false,
@@ -233,16 +245,17 @@ func TestSelectRefThatCouldNotBeScanned(t *testing.T) {
 		{Repo: "cli", Ref: "main", Err: errors.New("govulncheck: timeout")},
 	}
 
-	got, next := Select(state, records)
+	got := Select(state, records)
 	want := []Notification(nil)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Select() = %+v, want %+v", got, want)
 	}
+	next := markAll(state, got)
 	if !reflect.DeepEqual(next, state) {
-		t.Errorf("Select() next = %+v, want %+v", next, state)
+		t.Errorf("markAll() next = %+v, want %+v", next, state)
 	}
 
-	got, _ = Select(next, []scan.Record{
+	got = Select(next, []scan.Record{
 		rec("cli", "main",
 			scan.Vuln{ID: "GO-2026-6859", Module: "stdlib", FixedVersion: "v1.26.11"},
 		),
@@ -264,16 +277,17 @@ func TestSelectDoesNotChangeState(t *testing.T) {
 		),
 	}
 
-	_, _ = Select(state, records)
+	got := Select(state, records)
+	_ = markAll(state, got)
 
 	wantState := State{Vulns: map[string]map[string]string{
 		"GO-2022-0646": {"github.com/aws/aws-sdk-go": ""},
 	}}
 	if !reflect.DeepEqual(state, wantState) {
-		t.Errorf("Select() state = %+v, want %+v", state, wantState)
+		t.Errorf("Select() or Mark() changed state = %+v, want %+v", state, wantState)
 	}
 
-	got, _ := Select(State{}, records)
+	got = Select(State{}, records)
 	want := []Notification{
 		{
 			ID:  "GO-2022-0646",
