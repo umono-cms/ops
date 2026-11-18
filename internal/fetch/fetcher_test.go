@@ -4,10 +4,45 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func run(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, output)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+func commitFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("create file directory: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	run(t, dir, "add", "-A")
+	run(t, dir, "commit", "--quiet", "-m", name)
+	return run(t, dir, "rev-parse", "HEAD")
+}
 
 func TestGitTimeout(t *testing.T) {
 	script := filepath.Join(t.TempDir(), "git")
@@ -33,5 +68,49 @@ func TestGitTimeout(t *testing.T) {
 	}
 	if elapsed >= 5*time.Second {
 		t.Fatalf("git() took %v, want less than 5s", elapsed)
+	}
+}
+
+func TestFetch(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	src := t.TempDir()
+	run(t, src, "init", "--quiet", "-b", "main")
+	first := commitFile(t, src, "a.txt", "a")
+	run(t, src, "tag", "v0.9.9")
+	run(t, src, "tag", "-a", "v0.9.10", "-m", "release")
+	main := commitFile(t, src, "b.txt", "b")
+
+	root := t.TempDir()
+	fetcher := Fetcher{Root: root, Timeout: 30 * time.Second}
+	refs, err := fetcher.Fetch(context.Background(), Repo{Name: "repo", URL: src})
+	if err != nil {
+		t.Fatalf("Fetch() error = %v", err)
+	}
+
+	want := []Ref{
+		{Name: "main", Commit: main, Dir: filepath.Join(root, "refs", "repo", "main")},
+		{Name: "v0.9.10", Commit: first, Dir: filepath.Join(root, "refs", "repo", "v0.9.10")},
+	}
+	if len(refs) != len(want) {
+		t.Fatalf("Fetch() returned %d refs, want %d: %#v", len(refs), len(want), refs)
+	}
+	for i, wantRef := range want {
+		if refs[i] != wantRef {
+			t.Errorf("Fetch() ref %d = %#v, want %#v", i, refs[i], wantRef)
+		}
+	}
+
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if _, err := os.Stat(filepath.Join(want[0].Dir, name)); err != nil {
+			t.Errorf("main checkout %s: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(want[1].Dir, "a.txt")); err != nil {
+		t.Errorf("tag checkout a.txt: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(want[1].Dir, "b.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("tag checkout b.txt error = %v, want not exist", err)
 	}
 }
