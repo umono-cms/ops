@@ -102,6 +102,66 @@ func TestSendTLS(t *testing.T) {
 	checkDelivered(t, server.snapshot())
 }
 
+func TestSendEncodesTheDisplayNames(t *testing.T) {
+	cert, pool := testCertificate(t)
+	server := newFakeServer(t, "tls", cert)
+	sender := testSender(server.addr, 465, pool)
+	sender.Config.From = "Umono Güvenlik <ops@example.com>"
+	sender.Config.To = "Güvenlik Ekibi <dev@example.org>"
+
+	if err := sender.Send(context.Background(), message); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+
+	result := server.snapshot()
+	for _, b := range result.data {
+		if b >= 0x80 {
+			t.Fatalf("the e-mail has the byte %#02x, it is not ASCII", b)
+		}
+	}
+
+	parsed, err := mail.ReadMessage(bytes.NewReader(result.data))
+	if err != nil {
+		t.Fatalf("read message: %v", err)
+	}
+
+	if got, want := parsed.Header.Get("From"), "=?utf-8?q?Umono_G=C3=BCvenlik?= <ops@example.com>"; got != want {
+		t.Errorf("from header = %q, want %q", got, want)
+	}
+	if got, want := parsed.Header.Get("To"), "=?utf-8?q?G=C3=BCvenlik_Ekibi?= <dev@example.org>"; got != want {
+		t.Errorf("to header = %q, want %q", got, want)
+	}
+
+	from, err := mail.ParseAddress(parsed.Header.Get("From"))
+	if err != nil {
+		t.Fatalf("parse from: %v", err)
+	}
+	if from.Name != "Umono Güvenlik" {
+		t.Errorf("from name = %q, want %q", from.Name, "Umono Güvenlik")
+	}
+	if from.Address != "ops@example.com" {
+		t.Errorf("from address = %q, want %q", from.Address, "ops@example.com")
+	}
+
+	to, err := mail.ParseAddress(parsed.Header.Get("To"))
+	if err != nil {
+		t.Fatalf("parse to: %v", err)
+	}
+	if to.Name != "Güvenlik Ekibi" {
+		t.Errorf("to name = %q, want %q", to.Name, "Güvenlik Ekibi")
+	}
+	if to.Address != "dev@example.org" {
+		t.Errorf("to address = %q, want %q", to.Address, "dev@example.org")
+	}
+
+	if result.mailFrom != "ops@example.com" {
+		t.Errorf("mail from = %q, want %q", result.mailFrom, "ops@example.com")
+	}
+	if result.rcptTo != "dev@example.org" {
+		t.Errorf("rcpt to = %q, want %q", result.rcptTo, "dev@example.org")
+	}
+}
+
 func TestSendSTARTTLS(t *testing.T) {
 	cert, pool := testCertificate(t)
 	server := newFakeServer(t, "starttls", cert)
