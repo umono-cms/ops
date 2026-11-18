@@ -308,3 +308,87 @@ func TestSelectDoesNotChangeState(t *testing.T) {
 		t.Errorf("Select() = %+v, want %+v", got, want)
 	}
 }
+
+func TestMarkOnlyTheSentNotification(t *testing.T) {
+	state := State{Vulns: map[string]map[string]string{}}
+	records := []scan.Record{
+		rec("umono", "main",
+			scan.Vuln{ID: "GO-2023-2102", Module: "golang.org/x/net", FixedVersion: "v0.17.0"},
+			scan.Vuln{ID: "GO-2023-2102", Module: "stdlib", FixedVersion: "v1.21.3"},
+			scan.Vuln{ID: "GO-2026-6859", Module: "stdlib", FixedVersion: "v1.26.11"},
+		),
+	}
+
+	got := Select(state, records)
+	if len(got) != 2 {
+		t.Fatalf("Select() = %+v, want 2 notifications", got)
+	}
+	unsent := got[0]
+
+	// The e-mail of got[0] could not be sent, so only got[1] is marked.
+	next := Mark(state, got[1])
+	wantNext := State{Vulns: map[string]map[string]string{
+		"GO-2026-6859": {"stdlib": "v1.26.11"},
+	}}
+	if !reflect.DeepEqual(next, wantNext) {
+		t.Errorf("Mark() next = %+v, want %+v", next, wantNext)
+	}
+
+	got = Select(next, records)
+	want := []Notification{unsent}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Select() = %+v, want %+v", got, want)
+	}
+}
+
+func TestMarkKeepsAReportedFixedVersion(t *testing.T) {
+	state := State{Vulns: map[string]map[string]string{
+		"GO-2023-2102": {"stdlib": "v1.21.3"},
+	}}
+	n := Notification{
+		ID:       "GO-2023-2102",
+		NewFixes: []string{"golang.org/x/net"},
+		Affected: []Affected{
+			{Repo: "umono", Ref: "main", Module: "golang.org/x/net", FixedVersion: "v0.17.0"},
+			{Repo: "umono", Ref: "main", Module: "stdlib", FixedVersion: "v1.21.4"},
+		},
+	}
+
+	got := Mark(state, n)
+	want := State{Vulns: map[string]map[string]string{
+		"GO-2023-2102": {
+			"golang.org/x/net": "v0.17.0",
+			"stdlib":           "v1.21.3",
+		},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Mark() = %+v, want %+v", got, want)
+	}
+}
+
+func TestMarkWithoutAState(t *testing.T) {
+	n := Notification{
+		ID:  "GO-2022-0646",
+		New: true,
+		Affected: []Affected{
+			{Repo: "umono", Ref: "main", Module: "github.com/aws/aws-sdk-go"},
+		},
+	}
+
+	var got State
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("Mark() panicked: %v", r)
+			}
+		}()
+		got = Mark(State{}, n)
+	}()
+
+	want := State{Vulns: map[string]map[string]string{
+		"GO-2022-0646": {"github.com/aws/aws-sdk-go": ""},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Mark() = %+v, want %+v", got, want)
+	}
+}
