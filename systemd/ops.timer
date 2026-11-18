@@ -1,0 +1,12 @@
+[Unit]
+Description=Run ops every six hours
+Documentation=https://github.com/umono-cms/ops
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+# Persistent works only with OnCalendar: a run missed while the VPS was off
+# runs when it is back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
