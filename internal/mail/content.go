@@ -82,17 +82,7 @@ func FailureMessage(records []scan.Record, errs []error) (Message, bool) {
 		body.WriteString("These refs could not be fetched or scanned:\n")
 		body.WriteString("\n")
 		for _, record := range failed {
-			if record.Ref == "" {
-				body.WriteString("- " + record.Repo + ": the repository could not be fetched: " + indent(record.Err.Error()) + "\n")
-				continue
-			}
-
-			item := "- " + record.Repo + " " + record.Ref
-			if record.Commit != "" {
-				item += " at " + shortCommit(record.Commit)
-			}
-			item += ": " + indent(record.Err.Error())
-			body.WriteString(item + "\n")
+			body.WriteString(failedItem(record))
 		}
 	}
 	if len(others) > 0 {
@@ -107,6 +97,21 @@ func FailureMessage(records []scan.Record, errs []error) (Message, bool) {
 	}
 
 	return Message{Subject: "[ops] scan failed", Body: body.String()}, true
+}
+
+// failedItem is the line of a ref that could not be fetched or scanned, with
+// the reason. It ends in "\n".
+func failedItem(record scan.Record) string {
+	if record.Ref == "" {
+		return "- " + record.Repo + ": the repository could not be fetched: " + indent(record.Err.Error()) + "\n"
+	}
+
+	item := "- " + record.Repo + " " + record.Ref
+	if record.Commit != "" {
+		item += " at " + shortCommit(record.Commit)
+	}
+
+	return item + ": " + indent(record.Err.Error()) + "\n"
 }
 
 // shortCommit returns the first 12 characters of a commit hash.

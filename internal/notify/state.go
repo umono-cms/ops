@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // State is what earlier notifications reported. It is kept on the VPS between runs.
@@ -15,6 +16,11 @@ type State struct {
 	// Vulns maps a vulnerability ID to its modules and the fixed version
 	// reported for each module ("" while no fixed version was reported).
 	Vulns map[string]map[string]string `json:"vulns"`
+
+	// Summary is when the last weekly summary was sent. The zero time means
+	// no summary was sent yet. A summary that was asked for by hand does not
+	// change it.
+	Summary time.Time `json:"summary,omitzero"`
 }
 
 // DefaultPath is the state file on the VPS: ops/state.json under
