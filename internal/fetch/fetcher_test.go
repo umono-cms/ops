@@ -149,6 +149,58 @@ func TestFetchWithoutTags(t *testing.T) {
 	}
 }
 
+func TestFetchAllContinuesAfterAFailure(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	src := t.TempDir()
+	run(t, src, "init", "--quiet", "-b", "main")
+	commit := commitFile(t, src, "a.txt", "a")
+
+	root := t.TempDir()
+	fetcher := Fetcher{Root: root, Timeout: 30 * time.Second}
+
+	repos := []Repo{
+		{Name: "missing", URL: filepath.Join(t.TempDir(), "does-not-exist")},
+		{Name: "good", URL: src},
+	}
+	results := fetcher.FetchAll(context.Background(), repos)
+
+	if len(results) != 2 {
+		t.Fatalf("FetchAll() returned %d results, want 2: %#v", len(results), results)
+	}
+
+	if results[0].Repo.Name != "missing" {
+		t.Errorf("FetchAll() result 0 repo = %q, want %q", results[0].Repo.Name, "missing")
+	}
+	if results[0].Err == nil {
+		t.Error("FetchAll() result 0 error = nil, want error")
+	}
+	if len(results[0].Refs) != 0 {
+		t.Errorf("FetchAll() result 0 refs = %#v, want none", results[0].Refs)
+	}
+
+	if results[1].Repo.Name != "good" {
+		t.Errorf("FetchAll() result 1 repo = %q, want %q", results[1].Repo.Name, "good")
+	}
+	if results[1].Err != nil {
+		t.Errorf("FetchAll() result 1 error = %v, want nil", results[1].Err)
+	}
+	if len(results[1].Refs) != 1 {
+		t.Fatalf("FetchAll() result 1 refs = %#v, want 1 ref", results[1].Refs)
+	}
+	if results[1].Refs[0].Name != "main" {
+		t.Errorf("FetchAll() result 1 ref name = %q, want %q", results[1].Refs[0].Name, "main")
+	}
+	if results[1].Refs[0].Commit != commit {
+		t.Errorf("FetchAll() result 1 ref commit = %q, want %q", results[1].Refs[0].Commit, commit)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, "git", "missing.git")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing.git error = %v, want not exist", err)
+	}
+}
+
 func TestFetchFollowsTheRemote(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
