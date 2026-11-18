@@ -48,7 +48,10 @@ func (s Sender) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return fmt.Errorf("smtp: message id: %w", err)
 	}
-	data, err := m.format(s.Config.From, s.Config.To, time.Now(), messageID)
+	// The addresses are written with String, because it encodes a display
+	// name that is not ASCII as an encoded word of RFC 2047. The raw
+	// Config.From and Config.To would go into the headers as UTF-8.
+	data, err := m.format(from.String(), to.String(), time.Now(), messageID)
 	if err != nil {
 		return fmt.Errorf("smtp: format: %w", err)
 	}
