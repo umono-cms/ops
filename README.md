@@ -2,6 +2,37 @@
 
 Infrastructure jobs of Umono that run on the VPS. The first job is the scheduled `govulncheck` scan of Umono's repositories.
 
+## Commands
+
+- `ops run` is the run of the timer. It fetches and scans the repositories, sends a notification for each new vulnerability and each new fixed version, sends the weekly summary when it is due and sends one failure e-mail with everything that failed.
+- `ops summary` scans and sends the summary now. It does not change the time of the weekly summary, so the weekly summary keeps its day.
+
+Only one run works at a time: a run started by hand while the timer's run works waits for it (`~/.local/state/ops/lock`). Any error ends the command with code 1 and is written to stderr, so `systemctl --user status ops` shows the run as failed and the journal holds the error, also when an e-mail could not be sent. Each git command has a limit of 2 minutes, each `govulncheck` run 10 minutes and each e-mail 1 minute.
+
+## Installation on the VPS
+
+ops is installed from its latest release tag for the user that runs the scan. No root is needed except for `loginctl enable-linger`.
+
+1. Install Go in `~/.local/go/` and `govulncheck` (see *Go and govulncheck* below), then ops itself: `GOPRIVATE=github.com/umono-cms/ops go install github.com/umono-cms/ops@<tag>`. Both land in `~/go/bin/`. The private repository is fetched over SSH, for example with `git config --global url."git@github-ops:umono-cms/ops".insteadOf https://github.com/umono-cms/ops`.
+2. Create the files of *Files on the VPS*: the SMTP settings and password and the SSH configuration.
+3. Install the units and start the timer:
+
+   ```
+   mkdir -p ~/.config/systemd/user
+   cp systemd/ops.service systemd/ops.timer ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now ops.timer
+   ```
+
+4. Let the user's units run without a login: `sudo loginctl enable-linger <user>`. Without it the timer stops when the user logs out.
+
+The units are in `systemd/`:
+
+- `ops.timer` runs the scan at 00:00, 06:00, 12:00 and 18:00 (`OnCalendar=*-*-* 00/6:00:00`). `Persistent=true` makes up for a run missed while the VPS was off.
+- `ops.service` runs `~/go/bin/ops run` with `PATH` set to `~/go/bin`, `~/.local/go/bin` and the system directories, because the `PATH` of a user service is limited and `govulncheck` runs `go` from `PATH`. `TimeoutStartSec=4h` stops a run that hangs, because the timer never starts a service that is still running.
+
+Check the timer with `systemctl --user list-timers ops.timer` and the last run with `systemctl --user status ops` and `journalctl --user -u ops`.
+
 ## Files on the VPS
 
 ### Clones
@@ -38,7 +69,7 @@ What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_
 
 Each ref is scanned with `govulncheck -format json` and the Go of the `toolchain` line of its `go.mod`, set through `GOTOOLCHAIN`. A ref without a `toolchain` line is scanned with the toolchain of ops's own `go.mod`.
 
-- Go is installed for the user that runs the scan. The `go` command downloads the toolchain of each ref into the module cache (`~/go/pkg/mod/`) on first use.
+- Go is installed for the user that runs the scan, in `~/.local/go/` (its `go` command is `~/.local/go/bin/go`). The `go` command downloads the toolchain of each ref into the module cache (`~/go/pkg/mod/`) on first use.
 - `govulncheck` is installed with the version in the CI workflow (`.github/workflows/ci.yml`): `go install golang.org/x/vuln/cmd/govulncheck@<version>`. It lands in `~/go/bin/`.
 - The scan needs to reach `proxy.golang.org` for toolchains and modules and `vuln.go.dev` for the vulnerability database.
 
