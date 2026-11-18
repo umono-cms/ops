@@ -2,6 +2,7 @@
 package scan
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,11 @@ type Vuln struct {
 	ID           string
 	Module       string
 	FixedVersion string
+}
+
+type vulnKey struct {
+	id     string
+	module string
 }
 
 type finding struct {
@@ -31,11 +37,11 @@ type findingObject struct {
 	Finding *finding `json:"finding"`
 }
 
-// ReadVulns reads govulncheck JSON output and returns the vulnerabilities
-// affecting the scanned code, sorted by OSV ID.
+// ReadVulns reads govulncheck JSON output and returns one vulnerability per
+// vulnerability and module, sorted by OSV ID and then module.
 func ReadVulns(r io.Reader) ([]Vuln, error) {
 	decoder := json.NewDecoder(r)
-	vulns := make(map[string]Vuln)
+	vulns := make(map[vulnKey]Vuln)
 
 	for {
 		var object findingObject
@@ -56,11 +62,12 @@ func ReadVulns(r io.Reader) ([]Vuln, error) {
 		if len(f.Trace) == 0 || f.Trace[0].Function == "" {
 			continue
 		}
-		if _, exists := vulns[f.OSV]; exists {
+		key := vulnKey{id: f.OSV, module: f.Trace[0].Module}
+		if _, exists := vulns[key]; exists {
 			continue
 		}
 
-		vulns[f.OSV] = Vuln{
+		vulns[key] = Vuln{
 			ID:           f.OSV,
 			Module:       f.Trace[0].Module,
 			FixedVersion: f.FixedVersion,
@@ -72,7 +79,7 @@ func ReadVulns(r io.Reader) ([]Vuln, error) {
 		result = append(result, vuln)
 	}
 	slices.SortFunc(result, func(a, b Vuln) int {
-		return strings.Compare(a.ID, b.ID)
+		return cmp.Or(strings.Compare(a.ID, b.ID), strings.Compare(a.Module, b.Module))
 	})
 	return result, nil
 }
