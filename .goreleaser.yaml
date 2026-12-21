@@ -1,0 +1,26 @@
+version: 2
+
+project_name: ops
+
+# The release carries no binary. The VPS installs ops with
+# go install github.com/umono-cms/ops@<tag>, which Go's checksum database
+# verifies, while a binary would have to be verified on its own. With no
+# build there is no archive either.
+builds:
+  - skip: true
+
+checksum:
+  disable: true
+
+changelog:
+  sort: asc
+  use: github
+  groups:
+    - title: '🚀 Features'
+      regexp: '^.*?feat(\([[:word:]]+\))??!?:.+$'
+      order: 0
+    - title: '🐛 Bug Fixes'
+      regexp: '^.*?fix(\([[:word:]]+\))??!?:.+$'
+      order: 1
+    - title: 'Others'
+      order: 999

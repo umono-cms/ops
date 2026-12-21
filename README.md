@@ -133,3 +133,13 @@ Host github-ops
 
 - `~/.ssh/ops_registry` and `~/.ssh/ops_ops` are the private keys. Their public keys are added to the registry and ops repositories as read-only deploy keys.
 - Git runs with `GIT_TERMINAL_PROMPT=0` and SSH with `BatchMode=yes`, so nothing is asked during a run. GitHub's host keys must therefore already be in `~/.ssh/known_hosts`. Check them against the fingerprints GitHub publishes.
+
+## Releases
+
+A release is opened by `.github/workflows/release.yml` when a `vMAJOR.MINOR.PATCH` tag is pushed. Tag `main` while its CI is green and push the tag, for example `git tag v0.2.0 main` and `git push origin v0.2.0`.
+
+- The workflow first runs the tests and `govulncheck`, the same jobs as the CI. If either fails, no release is opened. The tag stays and still counts as the latest release tag, which the VPS runs and the scan scans, so tag only a green `main`.
+- GoReleaser then opens the release. Its notes are written from the commits since the previous tag, grouped as Features (`feat`), Bug Fixes (`fix`) and Others.
+- The release has no files: no binary, archive or checksum. The VPS installs ops with `go install` from the tag (see *Installation on the VPS*), which Go's checksum database verifies.
+- GoReleaser is downloaded at a fixed version and checked against its SHA-256, and a hash that does not match opens no release. To update it, change `GORELEASER_VERSION` and take `GORELEASER_SHA256` from the line of `goreleaser_Linux_x86_64.tar.gz` in the `checksums.txt` of that GoReleaser release.
+- The workflow uses no secret of its own, only the `GITHUB_TOKEN` that GitHub gives it. Only the job that opens the release can write to the repository.

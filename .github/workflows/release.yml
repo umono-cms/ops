@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  # The same jobs as in ci.yml. A failing one opens no release.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - run: govulncheck ./...
+
+  # The only job with write access. GoReleaser builds nothing here: it writes
+  # the release notes from the commits and opens the release.
+  release:
+    runs-on: ubuntu-latest
+    needs: [test, govulncheck]
+    permissions:
+      contents: write
+    steps:
+      # The whole history, so the release notes see the commits since the
+      # previous tag.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GoReleaser is downloaded outside the repository, so the checkout stays
+      # clean. A hash that does not match opens no release.
+      - name: Install GoReleaser
+        env:
+          GORELEASER_VERSION: v2.20.6
+          # checksums.txt of the GoReleaser release.
+          GORELEASER_SHA256: 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
+        run: |
+          mkdir -p "$RUNNER_TEMP/goreleaser"
+          cd "$RUNNER_TEMP/goreleaser"
+          curl -fsSL "https://github.com/goreleaser/goreleaser/releases/download/$GORELEASER_VERSION/goreleaser_Linux_x86_64.tar.gz" -o goreleaser_Linux_x86_64.tar.gz
+          echo "$GORELEASER_SHA256  goreleaser_Linux_x86_64.tar.gz" | sha256sum --check --strict -
+          tar -xzf goreleaser_Linux_x86_64.tar.gz goreleaser
+
+      - name: Open the release with GoReleaser
+        run: '"$RUNNER_TEMP/goreleaser/goreleaser" release --clean'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
