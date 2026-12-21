@@ -97,6 +97,15 @@ cat %q
 `, fixture)
 	scanner := Scanner{Govulncheck: fakeGovulncheck(t, body), Toolchain: "go1.26.11", Timeout: 10 * time.Second}
 
+	modulesFixture, err := filepath.Abs("testdata/modules.json")
+	if err != nil {
+		t.Fatalf("filepath.Abs() error = %v", err)
+	}
+	goBody := fmt.Sprintf(`case "$PWD" in */good/v0.1.0) echo "lookup failed" >&2; exit 1;; esac
+cat %q
+`, modulesFixture)
+	scanner.Go = fakeGo(t, goBody)
+
 	records := scanner.Scan(ctx, results)
 	if len(records) != 4 {
 		t.Fatalf("Scan() returned %d records, want 4: %#v", len(records), records)
@@ -149,6 +158,29 @@ cat %q
 		}
 		if !strings.Contains(got.Err.Error(), w.errText) {
 			t.Errorf("Scan() record %d error = %q, want it to contain %q", i, got.Err.Error(), w.errText)
+		}
+	}
+
+	if got := records[0].Modules; len(got) != 3 {
+		t.Errorf("Scan() record 0 modules = %+v, want 3 modules", got)
+	}
+	if err := records[0].ModulesErr; err != nil {
+		t.Errorf("Scan() record 0 modules error = %v, want nil", err)
+	}
+	if got := records[1].Modules; len(got) != 0 {
+		t.Errorf("Scan() record 1 modules = %+v, want none", got)
+	}
+	if err := records[1].ModulesErr; err == nil {
+		t.Error("Scan() record 1 modules error = nil, want an error")
+	} else if !strings.Contains(err.Error(), "lookup failed") {
+		t.Errorf("Scan() record 1 modules error = %q, want it to contain %q", err.Error(), "lookup failed")
+	}
+	for _, i := range []int{2, 3} {
+		if got := records[i].Modules; len(got) != 0 {
+			t.Errorf("Scan() record %d modules = %+v, want none", i, got)
+		}
+		if err := records[i].ModulesErr; err != nil {
+			t.Errorf("Scan() record %d modules error = %v, want nil", i, err)
 		}
 	}
 }

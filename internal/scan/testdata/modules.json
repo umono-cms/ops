@@ -1,0 +1,50 @@
+{
+	"Path": "github.com/umono-cms/umono",
+	"Main": true,
+	"Dir": "/home/ops/.cache/ops/refs/umono/main",
+	"GoMod": "/home/ops/.cache/ops/refs/umono/main/go.mod",
+	"GoVersion": "1.26.0",
+	"Deprecated": "the main module is never reported"
+}
+{
+	"Path": "github.com/golang/protobuf",
+	"Version": "v1.5.4",
+	"Time": "2024-03-06T06:45:40Z",
+	"GoVersion": "1.17",
+	"Deprecated": "Use the \"google.golang.org/protobuf\" module instead.",
+	"Indirect": true
+}
+{
+	"Path": "github.com/google/go-cmp",
+	"Version": "v0.5.5",
+	"Time": "2021-03-03T20:48:37Z",
+	"Update": {
+		"Path": "github.com/google/go-cmp",
+		"Version": "v0.7.0",
+		"Time": "2025-01-14T18:15:44Z"
+	},
+	"Indirect": true
+}
+{
+	"Path": "example.com/retracted",
+	"Version": "v1.2.0",
+	"Time": "2025-06-01T10:00:00Z",
+	"Update": {
+		"Path": "example.com/retracted",
+		"Version": "v1.2.1",
+		"Time": "2025-06-02T10:00:00Z"
+	},
+	"Retracted": [
+		"Published with a broken API.",
+		"Use v1.2.1."
+	]
+}
+{
+	"Path": "example.com/both",
+	"Version": "v0.3.0",
+	"Time": "2025-01-01T00:00:00Z",
+	"Retracted": [
+		"retracted by module author"
+	],
+	"Deprecated": "This module is no longer maintained.\nUse example.com/next."
+}

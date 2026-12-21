@@ -19,6 +19,12 @@ type State struct {
 	// reported for each module ("" while no fixed version was reported).
 	Vulns map[string]map[string]string `json:"vulns"`
 
+	// Deprecated lists the deprecated modules that were reported, sorted.
+	Deprecated []string `json:"deprecated,omitempty"`
+	// Retracted lists the retracted versions that were reported, as
+	// module@version, sorted.
+	Retracted []string `json:"retracted,omitempty"`
+
 	// Summary is when the last weekly summary was sent. The zero time means
 	// no summary was sent yet. A summary that was asked for by hand does not
 	// change it.
@@ -46,7 +52,9 @@ func DefaultPath() (string, error) {
 //
 // The file must hold exactly one JSON object with the known fields only:
 // unknown fields, trailing data and a missing or null "vulns" are errors. The
-// only empty state that loads is {"vulns": {}}.
+// only empty state that loads is {"vulns": {}}. The "deprecated" and
+// "retracted" fields are optional: a state file without them, as the state
+// of v0.1.0, loads as well.
 func Load(path string) (State, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

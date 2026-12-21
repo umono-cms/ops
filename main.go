@@ -38,6 +38,7 @@ var goMod []byte
 const (
 	gitTimeout         = 2 * time.Minute  // each git command
 	govulncheckTimeout = 10 * time.Minute // each ref
+	goListTimeout      = 2 * time.Minute  // each go list run
 	smtpTimeout        = time.Minute      // each e-mail
 )
 
@@ -118,7 +119,7 @@ func runJob(ctx context.Context, command string) error {
 	}
 
 	fetcher := &fetch.Fetcher{Root: root, Timeout: gitTimeout}
-	scanner := &scan.Scanner{Toolchain: toolchain, Timeout: govulncheckTimeout}
+	scanner := &scan.Scanner{Toolchain: toolchain, Timeout: govulncheckTimeout, ListTimeout: goListTimeout}
 	sender := mail.Sender{Config: config, Password: password, Timeout: smtpTimeout}
 
 	r := runner.Runner{
