@@ -4,7 +4,7 @@ Infrastructure jobs of Umono that run on the VPS. The first job is the scheduled
 
 ## Commands
 
-- `ops run` is the run of the timer. It fetches and scans the repositories and sends at most one e-mail. Its sections are the new vulnerabilities, the vulnerabilities whose fixed version is seen for the first time, the deprecated modules and retracted versions seen for the first time, the Go versions near or past the end of their support seen for the first time, the refs that could not be fetched or scanned, the other errors of the run and, when it is due, the weekly summary. An empty section is left out, and a run with nothing to show sends no e-mail. The subject names the sections with fixed text and counts only, for example `[ops] 5 new vulnerabilities, weekly summary`. The vulnerability IDs are in the body.
+- `ops run` is the run of the timer. It fetches and scans the repositories and sends at most one e-mail. Its sections are the new vulnerabilities, the vulnerabilities whose fixed version is seen for the first time, the deprecated modules and retracted versions seen for the first time, the Go versions near or past the end of their support seen for the first time, the Alpine branches near or past the end of their support seen for the first time, the refs that could not be fetched or scanned, the other errors of the run and, when it is due, the weekly summary. An empty section is left out, and a run with nothing to show sends no e-mail. The subject names the sections with fixed text and counts only, for example `[ops] 5 new vulnerabilities, weekly summary`. The vulnerability IDs are in the body.
 - `ops summary` scans and sends the summary now. It does not change the time of the weekly summary, so the weekly summary keeps its day.
 
 Every vulnerability is written as the same block: its ID, a link to `pkg.go.dev` when the ID is one of the Go vulnerability database, and for each affected ref the repo, the ref, the module and the fixed version, or that there is none yet. A summary sent in the same e-mail as new notifications does not write their vulnerabilities again.
@@ -13,7 +13,9 @@ Every scanned ref also reads its whole build list, direct and indirect modules, 
 
 The `toolchain` line of every scanned ref is compared with the Go versions that Go supports, read once per run from `https://go.dev/dl/?mode=json` (its stable releases). Go supports each minor until two newer minors are released. When a newer minor than the ref's is released, the ref is reported with its support ending with the next minor; when its minor is no longer supported, it is reported again with its support ended. Each stage of a minor is reported once, whatever the patch, with the repo, the ref, the `toolchain` and the supported versions. The weekly summary lists the refs that are still in one of the stages. A ref without a `toolchain` line, scanned with ops's own toolchain, is not checked. When `go.dev` cannot be reached, this is an error of the run and the summary says that the Go versions were not checked.
 
-Only one run works at a time: a run started by hand while the timer's run works waits for it (`~/.local/state/ops/lock`). Any error ends the command with code 1 and is written to stderr, so `systemctl --user status ops` shows the run as failed and the journal holds the error. An e-mail that could not be sent is reported only there: no separate failure e-mail is sent over the same SMTP. Each git command has a limit of 2 minutes, each `govulncheck` run 10 minutes, each `go list` run 2 minutes, the request to `go.dev` 1 minute and each e-mail 1 minute.
+The `Dockerfile` of every scanned Umono ref is checked against the support of its Alpine branch. Only Umono has a `Dockerfile`, so the other repositories are not checked. The branch is read from the image of the last `FROM` line, the base of the image: `FROM alpine:3.25@sha256:<digest>` is the branch `3.25`, and a tag with a patch such as `alpine:3.25.1` is its branch too. The end of support is that of the branch's `main` repository, read once per run from `https://alpinelinux.org/releases.json`, which Alpine publishes. The shorter support of the `community` repository is not followed. When the support ends within three months, the ref is reported with the day it ends; when the support has ended, it is reported again. Each stage of a branch is reported once, with the repo, the ref, the branch, the day its support ends and the branches whose support goes on. The weekly summary lists the refs that are still in one of the stages. A ref without a `Dockerfile` is not checked. A `FROM` line that does not name an Alpine branch, for example `alpine:latest`, `alpine:edge` or another image, and a branch that Alpine does not list are errors of the run. When `alpinelinux.org` cannot be reached, this is an error of the run and the summary says that the Alpine branches were not checked.
+
+Only one run works at a time: a run started by hand while the timer's run works waits for it (`~/.local/state/ops/lock`). Any error ends the command with code 1 and is written to stderr, so `systemctl --user status ops` shows the run as failed and the journal holds the error. An e-mail that could not be sent is reported only there: no separate failure e-mail is sent over the same SMTP. Each git command has a limit of 2 minutes, each `govulncheck` run 10 minutes, each `go list` run 2 minutes, the request to `go.dev` 1 minute, the request to `alpinelinux.org` 1 minute and each e-mail 1 minute.
 
 ## Installation on the VPS
 
@@ -52,7 +54,7 @@ The whole directory can be deleted. The next run clones the repositories again.
 
 ### State
 
-What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_STATE_HOME/ops/state.json` when `XDG_STATE_HOME` is set). For each vulnerability ID it lists the modules and the fixed version reported for each one (`""` while there is none). `deprecated` lists the deprecated modules and `retracted` the retracted versions (`module@version`) that were reported. `go_ending` lists the Go minors (`go1.26`) whose support was reported to end with the next minor and `go_ended` those whose end of support was reported. All four are left out while they are empty. `summary` is when the last weekly summary was sent:
+What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_STATE_HOME/ops/state.json` when `XDG_STATE_HOME` is set). For each vulnerability ID it lists the modules and the fixed version reported for each one (`""` while there is none). `deprecated` lists the deprecated modules and `retracted` the retracted versions (`module@version`) that were reported. `go_ending` lists the Go minors (`go1.26`) whose support was reported to end with the next minor and `go_ended` those whose end of support was reported. `alpine_ending` lists the Alpine branches (`3.21`) whose support was reported to end within three months and `alpine_ended` those whose end of support was reported. All six are left out while they are empty. `summary` is when the last weekly summary was sent:
 
 ```json
 {
@@ -74,15 +76,21 @@ What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_
   "go_ended": [
     "go1.25"
   ],
+  "alpine_ending": [
+    "3.21"
+  ],
+  "alpine_ended": [
+    "3.20"
+  ],
   "summary": "2026-11-18T06:00:03Z"
 }
 ```
 
 - The file is written to a temporary file in the same directory and renamed, so it is never half written.
-- The notifications of a run, its deprecated modules and retracted versions, its stages of the Go support and the time of its summary are recorded only after the run's e-mail is sent. When the e-mail cannot be sent, the file does not change and the next run sends the same notifications and the summary again. When the e-mail is sent but the file cannot be written, the error goes to the journal and the next run sends them again too.
+- The notifications of a run, its deprecated modules and retracted versions, its stages of the Go support and of the Alpine support and the time of its summary are recorded only after the run's e-mail is sent. When the e-mail cannot be sent, the file does not change and the next run sends the same notifications and the summary again. When the e-mail is sent but the file cannot be written, the error goes to the journal and the next run sends them again too.
 - The weekly summary is sent by the first run on a UTC date at least 7 days after the date of `summary`, or by the first run when `summary` is missing. A summary asked for by hand does not change `summary`.
 - A missing file is the first run. A file that cannot be read or parsed stops the run before the scan, and the run's e-mail holds only that error. Do not delete or reset it: every vulnerability would be reported again.
-- The file is read strictly: an unknown field, data after the object and a missing or `null` `vulns` are errors. The empty state is `{"vulns": {}}`. `deprecated`, `retracted`, `go_ending` and `go_ended` are optional, so the file of v0.1.0 still loads.
+- The file is read strictly: an unknown field, data after the object and a missing or `null` `vulns` are errors. The empty state is `{"vulns": {}}`. `deprecated`, `retracted`, `go_ending`, `go_ended`, `alpine_ending` and `alpine_ended` are optional, so the file of v0.1.0 still loads.
 
 ### Go and govulncheck
 
@@ -91,7 +99,7 @@ Each ref is scanned with `govulncheck -format json`, and its build list is read 
 - Go is installed for the user that runs the scan, in `~/.local/go/` (its `go` command is `~/.local/go/bin/go`). The `go` command downloads the toolchain of each ref into the module cache (`~/go/pkg/mod/`) on first use.
 - The minor of the Go on the VPS is the minor of the `toolchain` line of ops's own `go.mod`. When that line moves to a new minor, the Go on the VPS moves to it too, and `govulncheck` is installed again with it: `govulncheck` cannot read a `go` line newer than the Go that built it, and fails with "package requires newer Go version".
 - `govulncheck` is installed with the version in the CI workflow (`.github/workflows/ci.yml`): `go install golang.org/x/vuln/cmd/govulncheck@<version>`. It lands in `~/go/bin/`.
-- The scan needs to reach `proxy.golang.org` for toolchains, modules and the deprecations and retractions of the modules, `vuln.go.dev` for the vulnerability database and `go.dev` for the supported Go versions.
+- The scan needs to reach `proxy.golang.org` for toolchains, modules and the deprecations and retractions of the modules, `vuln.go.dev` for the vulnerability database, `go.dev` for the supported Go versions and `alpinelinux.org` for the end of support of the Alpine branches.
 
 ### SMTP
 
