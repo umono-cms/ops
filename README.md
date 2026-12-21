@@ -4,10 +4,12 @@ Infrastructure jobs of Umono that run on the VPS. The first job is the scheduled
 
 ## Commands
 
-- `ops run` is the run of the timer. It fetches and scans the repositories, sends a notification for each new vulnerability and each new fixed version, sends the weekly summary when it is due and sends one failure e-mail with everything that failed.
+- `ops run` is the run of the timer. It fetches and scans the repositories and sends at most one e-mail. Its sections are the new vulnerabilities, the vulnerabilities whose fixed version is seen for the first time, the refs that could not be fetched or scanned, the other errors of the run and, when it is due, the weekly summary. An empty section is left out, and a run with nothing to show sends no e-mail. The subject names the sections with fixed text and counts only, for example `[ops] 5 new vulnerabilities, weekly summary`. The vulnerability IDs are in the body.
 - `ops summary` scans and sends the summary now. It does not change the time of the weekly summary, so the weekly summary keeps its day.
 
-Only one run works at a time: a run started by hand while the timer's run works waits for it (`~/.local/state/ops/lock`). Any error ends the command with code 1 and is written to stderr, so `systemctl --user status ops` shows the run as failed and the journal holds the error, also when an e-mail could not be sent. Each git command has a limit of 2 minutes, each `govulncheck` run 10 minutes and each e-mail 1 minute.
+Every vulnerability is written as the same block: its ID, a link to `pkg.go.dev` when the ID is one of the Go vulnerability database, and for each affected ref the repo, the ref, the module and the fixed version, or that there is none yet. A summary sent in the same e-mail as new notifications does not write their vulnerabilities again.
+
+Only one run works at a time: a run started by hand while the timer's run works waits for it (`~/.local/state/ops/lock`). Any error ends the command with code 1 and is written to stderr, so `systemctl --user status ops` shows the run as failed and the journal holds the error. An e-mail that could not be sent is reported only there: no separate failure e-mail is sent over the same SMTP. Each git command has a limit of 2 minutes, each `govulncheck` run 10 minutes and each e-mail 1 minute.
 
 ## Installation on the VPS
 
@@ -61,9 +63,9 @@ What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_
 ```
 
 - The file is written to a temporary file in the same directory and renamed, so it is never half written.
-- Each notification is recorded right after its e-mail is sent. A notification whose e-mail could not be sent is not recorded and is sent again on the next run.
+- The notifications of a run and the time of its summary are recorded only after the run's e-mail is sent. When the e-mail cannot be sent, the file does not change and the next run sends the same notifications and the summary again. When the e-mail is sent but the file cannot be written, the error goes to the journal and the next run sends them again too.
 - The weekly summary is sent by the first run on a UTC date at least 7 days after the date of `summary`, or by the first run when `summary` is missing. A summary asked for by hand does not change `summary`.
-- A missing file is the first run. A file that cannot be read or parsed stops the run with an error e-mail. Do not delete or reset it: every vulnerability would be reported again.
+- A missing file is the first run. A file that cannot be read or parsed stops the run before the scan, and the run's e-mail holds only that error. Do not delete or reset it: every vulnerability would be reported again.
 - The file is read strictly: an unknown field, data after the object and a missing or `null` `vulns` are errors. The empty state is `{"vulns": {}}`.
 
 ### Go and govulncheck
