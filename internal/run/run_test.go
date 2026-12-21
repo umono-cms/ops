@@ -115,6 +115,18 @@ func deprecatedModules() []scan.Record {
 	}}
 }
 
+// oldToolchain is a scan of one ref without vulnerabilities whose toolchain
+// is supported, but not the newest minor.
+func oldToolchain() []scan.Record {
+	return []scan.Record{{
+		Repo:      "cli",
+		Ref:       "main",
+		Commit:    "fedcba9876543210",
+		GoVersion: "go1.26.12",
+		Toolchain: "go1.26.12",
+	}}
+}
+
 // newRunner returns a Runner that scans records and sends with sender.
 func newRunner(t *testing.T, path string, scanned []scan.Record, sender *fakeSender) Runner {
 	t.Helper()
@@ -823,5 +835,288 @@ func TestRunModulesCannotBeRead(t *testing.T) {
 	wantVulns := map[string]map[string]string{"GO-2026-6859": {"stdlib": "v1.26.11"}}
 	if !reflect.DeepEqual(saved.Vulns, wantVulns) {
 		t.Errorf("Run() saved Vulns = %v, want %v", saved.Vulns, wantVulns)
+	}
+}
+
+// TestRunGo checks that a run tells the Go versions near the end of the
+// support and that it reports every stage of a minor only once.
+func TestRunGo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, oldToolchain(), sender)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return []string{"go1.27.5", "go1.26.12"}, nil
+	}
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want := []string{"[ops] 1 Go minor near the end of support"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	wantBody := "- cli main: go1.26.12, support ends with the next Go minor (supported: go1.27.5, go1.26.12)"
+	if !strings.Contains(sender.sent[0].Body, wantBody) {
+		t.Errorf("Run() sent the body %q, want it to hold %q", sender.sent[0].Body, wantBody)
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+
+	wantEnding := []string{"go1.26"}
+	if !slices.Equal(saved.GoEnding, wantEnding) {
+		t.Errorf("Run() saved GoEnding = %v, want %v", saved.GoEnding, wantEnding)
+	}
+	if saved.GoEnded != nil {
+		t.Errorf("Run() saved GoEnded = %v, want nothing", saved.GoEnded)
+	}
+
+	// The Go version was reported, so the next run sends nothing.
+	second := &fakeSender{}
+	runner = newRunner(t, path, oldToolchain(), second)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return []string{"go1.27.5", "go1.26.12"}, nil
+	}
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	if got := second.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+
+	// The minor is not supported anymore: the run tells it.
+	third := &fakeSender{}
+	runner = newRunner(t, path, oldToolchain(), third)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return []string{"go1.28.1", "go1.27.6"}, nil
+	}
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want = []string{"[ops] 1 unsupported Go minor"}
+	if got := third.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(third.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(third.sent))
+	}
+
+	saved, err = notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+
+	if !slices.Equal(saved.GoEnding, wantEnding) {
+		t.Errorf("Run() saved GoEnding = %v, want %v", saved.GoEnding, wantEnding)
+	}
+
+	wantEnded := []string{"go1.26"}
+	if !slices.Equal(saved.GoEnded, wantEnded) {
+		t.Errorf("Run() saved GoEnded = %v, want %v", saved.GoEnded, wantEnded)
+	}
+}
+
+// TestRunGoNotSent checks that a run that cannot send its e-mail marks
+// nothing: the Go versions are told again by the next run.
+func TestRunGoNotSent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{fail: func(m mail.Message) bool { return true }}
+	runner := newRunner(t, path, oldToolchain(), sender)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return []string{"go1.27.5", "go1.26.12"}, nil
+	}
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "send the e-mail") {
+		t.Errorf("Run() = %v, want an error about the sending", err)
+	}
+
+	if got := sender.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+	if saved.GoEnding != nil {
+		t.Errorf("Run() saved GoEnding = %v, want nothing", saved.GoEnding)
+	}
+
+	// The next run sends the e-mail and saves the state.
+	second := &fakeSender{}
+	runner = newRunner(t, path, oldToolchain(), second)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return []string{"go1.27.5", "go1.26.12"}, nil
+	}
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want := []string{"[ops] 1 Go minor near the end of support"}
+	if got := second.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+}
+
+// TestRunGoCannotBeRead checks that a run whose supported Go versions could
+// not be read tells the error and that it marks nothing.
+func TestRunGoCannotBeRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, oldToolchain(), sender)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return nil, errors.New("GET https://go.dev/dl/?mode=json: 503 Service Unavailable")
+	}
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "read the supported Go versions: GET https://go.dev/dl/?mode=json: 503 Service Unavailable") {
+		t.Errorf("Run() = %v, want an error about the supported Go versions", err)
+	}
+
+	want := []string{"[ops] scan failed"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	for _, part := range []string{
+		"Other errors:",
+		"read the supported Go versions: GET https://go.dev/dl/?mode=json: 503 Service Unavailable",
+	} {
+		if !strings.Contains(sender.sent[0].Body, part) {
+			t.Errorf("Run() sent the body %q, want it to hold %q", sender.sent[0].Body, part)
+		}
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+	if saved.GoEnding != nil {
+		t.Errorf("Run() saved GoEnding = %v, want nothing", saved.GoEnding)
+	}
+}
+
+// TestRunWithoutToolchain checks that a run tells nothing about a ref whose
+// go.mod has no toolchain line.
+func TestRunWithoutToolchain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	scanned := []scan.Record{{
+		Repo:      "cli",
+		Ref:       "main",
+		Commit:    "fedcba9876543210",
+		GoVersion: "go1.21.0",
+	}}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, scanned, sender)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return []string{"go1.27.5", "go1.26.12"}, nil
+	}
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	if got := sender.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+}
+
+// TestSummaryGo checks that the summary tells the Go versions near or past
+// the end of the support and that it does not change the state.
+func TestSummaryGo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := notify.Save(path, notify.State{Summary: now.AddDate(0, 0, -6)}); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, oldToolchain(), sender)
+	runner.Supported = func(ctx context.Context) ([]string, error) {
+		return []string{"go1.27.5", "go1.26.12"}, nil
+	}
+
+	if err := runner.Summary(context.Background()); err != nil {
+		t.Fatalf("Summary() = %v, want nil", err)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Summary() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	wantBody := "Go versions near or past the end of support:\n" +
+		"- cli main: go1.26.12, support ends with the next Go minor (supported: go1.27.5, go1.26.12)\n"
+	if !strings.Contains(sender.sent[0].Body, wantBody) {
+		t.Errorf("Summary() sent the body %q, want it to hold %q", sender.sent[0].Body, wantBody)
+	}
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() = %v, want nil", err)
+	}
+	if !bytes.Equal(after, before) {
+		t.Errorf("Summary() wrote %q to the state, want it unchanged", after)
 	}
 }

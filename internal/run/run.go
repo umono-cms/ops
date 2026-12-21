@@ -21,14 +21,18 @@ type Runner struct {
 	Scan func(ctx context.Context) []scan.Record
 	// Send sends one e-mail.
 	Send func(ctx context.Context, m mail.Message) error
-	Now  func() time.Time
+	// Supported reads the supported Go versions. When it is nil the Go
+	// versions are not checked.
+	Supported func(ctx context.Context) ([]string, error)
+	Now       func() time.Time
 }
 
 // Run is the run of the timer. It sends at most one e-mail: the new
-// vulnerabilities, the new fixed versions, what failed and, when it is due,
-// the weekly summary. It returns every error of the run joined, so the
-// command ends with a code that is not 0 and the error is written to the
-// journal.
+// vulnerabilities, the new fixed versions, the new deprecated modules and
+// retracted versions, the new Go versions near or past the end of the
+// support, what failed and, when it is due, the weekly summary. It returns
+// every error of the run joined, so the command ends with a code that is not
+// 0 and the error is written to the journal.
 func (r Runner) Run(ctx context.Context) error {
 	start := r.Now()
 
@@ -52,16 +56,24 @@ func (r Runner) Run(ctx context.Context) error {
 
 	records := r.Scan(ctx)
 
+	supported, supportedErrs := r.supported(ctx)
+
 	notifications := notify.Select(state, records)
 	modules := notify.SelectModules(state, records)
+	goFindings, checkErrs := notify.GoFindings(records, supported)
+	goVersions := notify.SelectGo(state, goFindings)
 	due := notify.SummaryDue(state, start)
-	errs := append(recordErrors(records), moduleErrors(records)...)
+	others := append(moduleErrors(records), supportedErrs...)
+	others = append(others, checkErrs...)
+	errs := append(recordErrors(records), others...)
 
 	message, ok := mail.RunMessage(mail.Report{
 		Notifications: notifications,
 		Modules:       modules,
+		Go:            goVersions,
+		Supported:     supported,
 		Records:       records,
-		Errors:        moduleErrors(records),
+		Errors:        others,
 		Summary:       due,
 		Scanned:       start,
 	})
@@ -79,6 +91,7 @@ func (r Runner) Run(ctx context.Context) error {
 		state = notify.Mark(state, n)
 	}
 	state = notify.MarkModules(state, modules)
+	state = notify.MarkGo(state, goVersions)
 	if due {
 		state = notify.MarkSummary(state, start)
 	}
@@ -97,9 +110,20 @@ func (r Runner) Summary(ctx context.Context) error {
 
 	records := r.Scan(ctx)
 
-	errs := moduleErrors(records)
+	supported, supportedErrs := r.supported(ctx)
 
-	message, ok := mail.RunMessage(mail.Report{Records: records, Errors: errs, Summary: true, Scanned: start})
+	_, checkErrs := notify.GoFindings(records, supported)
+
+	errs := append(moduleErrors(records), supportedErrs...)
+	errs = append(errs, checkErrs...)
+
+	message, ok := mail.RunMessage(mail.Report{
+		Records:   records,
+		Supported: supported,
+		Errors:    errs,
+		Summary:   true,
+		Scanned:   start,
+	})
 	var sendErr error
 	if ok {
 		if err := r.Send(ctx, message); err != nil {
@@ -108,6 +132,23 @@ func (r Runner) Summary(ctx context.Context) error {
 	}
 
 	return errors.Join(append(recordErrors(records), append(errs, sendErr)...)...)
+}
+
+// supported reads the supported Go versions. It returns the versions and no
+// error when the versions are read, and no versions and the error when they
+// could not be read. When the runner does not check the Go versions, it
+// returns no versions and no error.
+func (r Runner) supported(ctx context.Context) ([]string, []error) {
+	if r.Supported == nil {
+		return nil, nil
+	}
+
+	versions, err := r.Supported(ctx)
+	if err != nil {
+		return nil, []error{fmt.Errorf("read the supported Go versions: %w", err)}
+	}
+
+	return versions, nil
 }
 
 // recordErrors returns one error per record that could not be fetched or
