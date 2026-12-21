@@ -123,7 +123,7 @@ The password is alone in `~/.config/ops/smtp-password`, next to the settings. On
 
 ### SSH
 
-Umono, Compono and the CLI are fetched over HTTPS. Registry and ops are private and are fetched over SSH, each with its own read-only deploy key. Because the keys are different, the clone URLs use the host aliases `github-registry` and `github-ops` (`git@github-registry:umono-cms/registry.git`), which `~/.ssh/config` defines:
+Umono, Compono, the CLI and release-checker are fetched over HTTPS. Registry and ops are private and are fetched over SSH, each with its own read-only deploy key. Because the keys are different, the clone URLs use the host aliases `github-registry` and `github-ops` (`git@github-registry:umono-cms/registry.git`), which `~/.ssh/config` defines:
 
 ```
 Host github-registry
