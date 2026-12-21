@@ -1,0 +1,155 @@
+{
+  "architectures": [
+    "aarch64",
+    "armhf",
+    "armv7",
+    "loongarch64",
+    "mips64",
+    "ppc64le",
+    "riscv64",
+    "s390x",
+    "x86",
+    "x86_64"
+  ],
+  "latest_stable": "v3.25",
+  "release_branches": [
+    {
+      "rel_branch": "edge",
+      "git_branch": "master",
+      "repos": [
+        {
+          "name": "main"
+        },
+        {
+          "name": "community"
+        },
+        {
+          "name": "testing"
+        }
+      ]
+    },
+    {
+      "eol_date": "2028-11-01",
+      "branch_date": "2026-12-03",
+      "rel_branch": "v3.25",
+      "releases": [
+        {
+          "version": "3.25.1",
+          "date": "2026-12-15",
+          "notes": "posts/Alpine-3.25.1-released.md"
+        }
+      ],
+      "git_branch": "3.25-stable",
+      "repos": [
+        {
+          "name": "main"
+        },
+        {
+          "eol_date": "2027-05-01",
+          "name": "community"
+        }
+      ]
+    },
+    {
+      "eol_date": "2028-06-01",
+      "branch_date": "2026-06-09",
+      "rel_branch": "v3.24",
+      "releases": [
+        {
+          "version": "3.24.4",
+          "date": "2026-11-05",
+          "notes": "posts/Alpine-3.21.10-3.22.8-3.23.8-3.24.4-released.md"
+        }
+      ],
+      "git_branch": "3.24-stable",
+      "repos": [
+        {
+          "name": "main"
+        },
+        {
+          "eol_date": "2026-11-01",
+          "name": "community"
+        }
+      ]
+    },
+    {
+      "eol_date": "2027-05-01",
+      "branch_date": "2025-05-30",
+      "rel_branch": "v3.22",
+      "releases": [
+        {
+          "version": "3.22.8",
+          "date": "2026-11-05",
+          "notes": "posts/Alpine-3.21.10-3.22.8-3.23.8-3.24.4-released.md"
+        }
+      ],
+      "git_branch": "3.22-stable",
+      "repos": [
+        {
+          "name": "main"
+        },
+        {
+          "eol_date": "2025-11-01",
+          "name": "community"
+        }
+      ]
+    },
+    {
+      "eol_date": "2026-11-01",
+      "branch_date": "2024-12-05",
+      "rel_branch": "v3.21",
+      "releases": [
+        {
+          "version": "3.21.10",
+          "date": "2026-11-05",
+          "notes": "posts/Alpine-3.21.10-3.22.8-3.23.8-3.24.4-released.md"
+        }
+      ],
+      "git_branch": "3.21-stable",
+      "repos": [
+        {
+          "name": "main"
+        },
+        {
+          "eol_date": "2025-05-01",
+          "name": "community"
+        }
+      ]
+    },
+    {
+      "eol_date": "2026-04-01",
+      "branch_date": "2024-05-22",
+      "rel_branch": "v3.20",
+      "releases": [
+        {
+          "version": "3.20.10",
+          "date": "2026-04-15",
+          "notes": "posts/Alpine-3.20.10-3.21.7-3.22.4-3.23.4-released.md"
+        }
+      ],
+      "git_branch": "3.20-stable",
+      "repos": [
+        {
+          "name": "main"
+        },
+        {
+          "eol_date": "2024-11-01",
+          "name": "community"
+        }
+      ]
+    },
+    {
+      "eol_date": "2015-11-01",
+      "branch_date": "2013-11-08",
+      "rel_branch": "v2.7",
+      "releases": [
+        {
+          "version": "2.7.9",
+          "date": "2014-06-25",
+          "notes": "posts/Alpine-2.7.9-released.md"
+        }
+      ],
+      "git_branch": "2.7-stable"
+    }
+  ]
+}
