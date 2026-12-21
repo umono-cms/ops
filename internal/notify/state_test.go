@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadMissingFile(t *testing.T) {
@@ -56,6 +58,76 @@ func TestSaveAndLoad(t *testing.T) {
 			names = append(names, entry.Name())
 		}
 		t.Errorf("directory holds %v, want only state.json", names)
+	}
+}
+
+func TestLoadStateOfV010(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	content := `{"vulns": {"GO-2023-2102": {"stdlib": "v1.21.3"}}, "summary": "2026-11-18T06:00:03Z"}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	state, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	want := State{
+		Vulns: map[string]map[string]string{
+			"GO-2023-2102": {"stdlib": "v1.21.3"},
+		},
+		Summary: time.Date(2026, 11, 18, 6, 0, 3, 0, time.UTC),
+	}
+	if !reflect.DeepEqual(state, want) {
+		t.Errorf("Load() = %+v, want %+v", state, want)
+	}
+	if state.Deprecated != nil {
+		t.Errorf("Load() Deprecated = %v, want nil", state.Deprecated)
+	}
+	if state.Retracted != nil {
+		t.Errorf("Load() Retracted = %v, want nil", state.Retracted)
+	}
+}
+
+func TestSaveAndLoadModules(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	want := State{
+		Vulns:      map[string]map[string]string{},
+		Deprecated: []string{"github.com/golang/protobuf"},
+		Retracted:  []string{"example.com/both@v0.3.0"},
+	}
+
+	if err := Save(path, want); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+}
+
+func TestSaveAndLoadEmptyState(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+
+	if err := Save(path, State{Vulns: map[string]map[string]string{}}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if strings.Contains(string(data), "deprecated") {
+		t.Errorf("Save() wrote %q, want no deprecated field", string(data))
+	}
+	if strings.Contains(string(data), "retracted") {
+		t.Errorf("Save() wrote %q, want no retracted field", string(data))
 	}
 }
 

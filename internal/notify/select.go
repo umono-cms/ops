@@ -134,8 +134,10 @@ func Mark(state State, n Notification) State {
 // never change the state they got.
 func copyState(state State) State {
 	next := State{
-		Vulns:   make(map[string]map[string]string, len(state.Vulns)),
-		Summary: state.Summary,
+		Vulns:      make(map[string]map[string]string, len(state.Vulns)),
+		Deprecated: slices.Clone(state.Deprecated),
+		Retracted:  slices.Clone(state.Retracted),
+		Summary:    state.Summary,
 	}
 	for id, modules := range state.Vulns {
 		copied := make(map[string]string, len(modules))
