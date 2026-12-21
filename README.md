@@ -4,12 +4,14 @@ Infrastructure jobs of Umono that run on the VPS. The first job is the scheduled
 
 ## Commands
 
-- `ops run` is the run of the timer. It fetches and scans the repositories and sends at most one e-mail. Its sections are the new vulnerabilities, the vulnerabilities whose fixed version is seen for the first time, the refs that could not be fetched or scanned, the other errors of the run and, when it is due, the weekly summary. An empty section is left out, and a run with nothing to show sends no e-mail. The subject names the sections with fixed text and counts only, for example `[ops] 5 new vulnerabilities, weekly summary`. The vulnerability IDs are in the body.
+- `ops run` is the run of the timer. It fetches and scans the repositories and sends at most one e-mail. Its sections are the new vulnerabilities, the vulnerabilities whose fixed version is seen for the first time, the deprecated modules and retracted versions seen for the first time, the refs that could not be fetched or scanned, the other errors of the run and, when it is due, the weekly summary. An empty section is left out, and a run with nothing to show sends no e-mail. The subject names the sections with fixed text and counts only, for example `[ops] 5 new vulnerabilities, weekly summary`. The vulnerability IDs are in the body.
 - `ops summary` scans and sends the summary now. It does not change the time of the weekly summary, so the weekly summary keeps its day.
 
 Every vulnerability is written as the same block: its ID, a link to `pkg.go.dev` when the ID is one of the Go vulnerability database, and for each affected ref the repo, the ref, the module and the fixed version, or that there is none yet. A summary sent in the same e-mail as new notifications does not write their vulnerabilities again.
 
-Only one run works at a time: a run started by hand while the timer's run works waits for it (`~/.local/state/ops/lock`). Any error ends the command with code 1 and is written to stderr, so `systemctl --user status ops` shows the run as failed and the journal holds the error. An e-mail that could not be sent is reported only there: no separate failure e-mail is sent over the same SMTP. Each git command has a limit of 2 minutes, each `govulncheck` run 10 minutes and each e-mail 1 minute.
+Every scanned ref also reads its whole build list, direct and indirect modules, with `go list -m -u -json -mod=readonly all` and the same Go as its scan. A module that its owner marked as deprecated in its `go.mod`, and a version that its owner retracted, are reported with the repo, the ref, the module, the version used and the owner's message. A deprecated module is reported once, whatever its version, and a retracted version once per version. The weekly summary lists those that a ref still uses, and one that no ref uses any more drops out of it. A module whose owner did not mark it is not seen. When the build list of a ref cannot be read, this is an error of the run and its vulnerabilities still count.
+
+Only one run works at a time: a run started by hand while the timer's run works waits for it (`~/.local/state/ops/lock`). Any error ends the command with code 1 and is written to stderr, so `systemctl --user status ops` shows the run as failed and the journal holds the error. An e-mail that could not be sent is reported only there: no separate failure e-mail is sent over the same SMTP. Each git command has a limit of 2 minutes, each `govulncheck` run 10 minutes, each `go list` run 2 minutes and each e-mail 1 minute.
 
 ## Installation on the VPS
 
@@ -48,7 +50,7 @@ The whole directory can be deleted. The next run clones the repositories again.
 
 ### State
 
-What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_STATE_HOME/ops/state.json` when `XDG_STATE_HOME` is set). For each vulnerability ID it lists the modules and the fixed version reported for each one (`""` while there is none). `summary` is when the last weekly summary was sent:
+What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_STATE_HOME/ops/state.json` when `XDG_STATE_HOME` is set). For each vulnerability ID it lists the modules and the fixed version reported for each one (`""` while there is none). `deprecated` lists the deprecated modules and `retracted` the retracted versions (`module@version`) that were reported. Both are left out while they are empty. `summary` is when the last weekly summary was sent:
 
 ```json
 {
@@ -58,23 +60,29 @@ What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_
       "stdlib": "v1.21.3"
     }
   },
+  "deprecated": [
+    "github.com/golang/protobuf"
+  ],
+  "retracted": [
+    "example.com/mod@v1.2.0"
+  ],
   "summary": "2026-11-18T06:00:03Z"
 }
 ```
 
 - The file is written to a temporary file in the same directory and renamed, so it is never half written.
-- The notifications of a run and the time of its summary are recorded only after the run's e-mail is sent. When the e-mail cannot be sent, the file does not change and the next run sends the same notifications and the summary again. When the e-mail is sent but the file cannot be written, the error goes to the journal and the next run sends them again too.
+- The notifications of a run, its deprecated modules and retracted versions and the time of its summary are recorded only after the run's e-mail is sent. When the e-mail cannot be sent, the file does not change and the next run sends the same notifications and the summary again. When the e-mail is sent but the file cannot be written, the error goes to the journal and the next run sends them again too.
 - The weekly summary is sent by the first run on a UTC date at least 7 days after the date of `summary`, or by the first run when `summary` is missing. A summary asked for by hand does not change `summary`.
 - A missing file is the first run. A file that cannot be read or parsed stops the run before the scan, and the run's e-mail holds only that error. Do not delete or reset it: every vulnerability would be reported again.
-- The file is read strictly: an unknown field, data after the object and a missing or `null` `vulns` are errors. The empty state is `{"vulns": {}}`.
+- The file is read strictly: an unknown field, data after the object and a missing or `null` `vulns` are errors. The empty state is `{"vulns": {}}`. `deprecated` and `retracted` are optional, so the file of v0.1.0 still loads.
 
 ### Go and govulncheck
 
-Each ref is scanned with `govulncheck -format json` and the Go of the `toolchain` line of its `go.mod`, set through `GOTOOLCHAIN`. A ref without a `toolchain` line is scanned with the toolchain of ops's own `go.mod`.
+Each ref is scanned with `govulncheck -format json`, and its build list is read with `go list -m -u`, with the Go of the `toolchain` line of its `go.mod`, set through `GOTOOLCHAIN`. A ref without a `toolchain` line is scanned with the toolchain of ops's own `go.mod`.
 
 - Go is installed for the user that runs the scan, in `~/.local/go/` (its `go` command is `~/.local/go/bin/go`). The `go` command downloads the toolchain of each ref into the module cache (`~/go/pkg/mod/`) on first use.
 - `govulncheck` is installed with the version in the CI workflow (`.github/workflows/ci.yml`): `go install golang.org/x/vuln/cmd/govulncheck@<version>`. It lands in `~/go/bin/`.
-- The scan needs to reach `proxy.golang.org` for toolchains and modules and `vuln.go.dev` for the vulnerability database.
+- The scan needs to reach `proxy.golang.org` for toolchains, modules and the deprecations and retractions of the modules, and `vuln.go.dev` for the vulnerability database.
 
 ### SMTP
 
