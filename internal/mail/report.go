@@ -2,6 +2,7 @@ package mail
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,11 @@ type Report struct {
 	// Modules are the deprecated modules and retracted versions seen for the
 	// first time.
 	Modules []notify.ModuleFinding
+	// Go are the stages of the Go support seen for the first time.
+	Go []notify.GoFinding
+	// Supported are the supported Go versions; nil when they could not be
+	// read.
+	Supported []string
 	// Records are the scan; the records with an Err are the refs that
 	// could not be fetched or scanned.
 	Records []scan.Record
@@ -61,11 +67,24 @@ func writeModule(body *strings.Builder, f notify.ModuleFinding) {
 	body.WriteString(" is deprecated: " + indent(f.Message) + "\n")
 }
 
+// writeGo writes one finding of the Go support: the repo, the ref, the
+// toolchain, and whether the support of its minor ends with the next minor or
+// has ended already. Every line ends in "\n".
+func writeGo(body *strings.Builder, f notify.GoFinding) {
+	body.WriteString("- " + f.Repo + " " + f.Ref + ": " + f.Toolchain + ", ")
+	if f.Ended {
+		body.WriteString("no longer supported (supported: " + strings.Join(f.Supported, ", ") + ")\n")
+		return
+	}
+	body.WriteString("support ends with the next Go minor (supported: " + strings.Join(f.Supported, ", ") + ")\n")
+}
+
 // RunMessage is the e-mail of one run of ops: the new vulnerabilities, the
 // new fixed versions, the deprecated modules and retracted versions seen for
-// the first time, the refs that could not be fetched or scanned, the other
-// errors of the run and, when the weekly summary is due, the summary itself.
-// It returns false when there is nothing to show.
+// the first time, the stages of the Go support seen for the first time, the
+// refs that could not be fetched or scanned, the other errors of the run and,
+// when the weekly summary is due, the summary itself. It returns false when
+// there is nothing to show.
 func RunMessage(r Report) (Message, bool) {
 	newVulns := make([]notify.Notification, 0, len(r.Notifications))
 	fixedVersions := make([]notify.Notification, 0, len(r.Notifications))
@@ -78,6 +97,7 @@ func RunMessage(r Report) (Message, bool) {
 	}
 
 	deprecated, retracted := countModules(r.Modules)
+	ending, ended := countGo(r.Go)
 
 	failed := make([]scan.Record, 0, len(r.Records))
 	for _, record := range r.Records {
@@ -93,7 +113,7 @@ func RunMessage(r Report) (Message, bool) {
 		}
 	}
 
-	if len(newVulns) == 0 && len(fixedVersions) == 0 && len(r.Modules) == 0 && len(failed) == 0 && len(others) == 0 && !r.Summary {
+	if len(newVulns) == 0 && len(fixedVersions) == 0 && len(r.Modules) == 0 && len(r.Go) == 0 && len(failed) == 0 && len(others) == 0 && !r.Summary {
 		return Message{}, false
 	}
 
@@ -147,6 +167,23 @@ func RunMessage(r Report) (Message, bool) {
 		}
 	}
 
+	if len(r.Go) > 0 {
+		if body.Len() > 0 {
+			body.WriteString("\n")
+		}
+		body.WriteString("Go versions near or past the end of support:\n")
+		body.WriteString("\n")
+		for _, f := range r.Go {
+			writeGo(&body, f)
+		}
+		if ending > 0 {
+			subjects = append(subjects, count(ending, "Go minor near the end of support", "Go minors near the end of support"))
+		}
+		if ended > 0 {
+			subjects = append(subjects, count(ended, "unsupported Go minor", "unsupported Go minors"))
+		}
+	}
+
 	if len(failed) > 0 || len(others) > 0 {
 		if body.Len() > 0 {
 			body.WriteString("\n")
@@ -183,11 +220,13 @@ func RunMessage(r Report) (Message, bool) {
 }
 
 // writeSummary writes the weekly summary: when the scan ran, the refs that
-// were scanned, the vulnerabilities that still affect them and the deprecated
-// modules and retracted versions that the scan still finds. The
+// were scanned, the vulnerabilities that still affect them, the deprecated
+// modules and retracted versions that the scan still finds and the Go
+// versions near or past the end of support that the scan still finds. The
 // vulnerabilities that the notifications of the run already tell are left
 // out, because the e-mail tells them above; the same goes for the deprecated
-// modules and retracted versions that the run already tells.
+// modules and retracted versions and the Go versions that the run already
+// tells.
 func writeSummary(body *strings.Builder, r Report) {
 	body.WriteString("Weekly summary:\n")
 	body.WriteString("\n")
@@ -278,6 +317,8 @@ func writeSummary(body *strings.Builder, r Report) {
 
 	body.WriteString("\n")
 	writeSummaryModules(body, r)
+	body.WriteString("\n")
+	writeSummaryGo(body, r)
 }
 
 // writeSummaryModules writes the deprecated modules and retracted versions
@@ -325,6 +366,55 @@ func writeSummaryModules(body *strings.Builder, r Report) {
 	}
 }
 
+// writeSummaryGo writes the Go versions near or past the end of support that
+// the scan still finds, leaving out the ones that the run already tells. The
+// errors of the findings are left out, because the run reports them. The
+// heading is followed by the findings, by "- none" when there is none, or by
+// the note that the supported Go versions could not be read.
+func writeSummaryGo(body *strings.Builder, r Report) {
+	told := map[string]bool{}
+	for _, f := range r.Go {
+		told[goKey(f)] = true
+	}
+
+	findings, _ := notify.GoFindings(r.Records, r.Supported)
+
+	goFindings := make([]notify.GoFinding, 0, len(findings))
+	left := 0
+	for _, f := range findings {
+		if told[goKey(f)] {
+			left++
+			continue
+		}
+		goFindings = append(goFindings, f)
+	}
+
+	if left > 0 {
+		body.WriteString("Go versions near or past the end of support, besides those above:\n")
+	} else {
+		body.WriteString("Go versions near or past the end of support:\n")
+	}
+
+	if r.Supported == nil {
+		body.WriteString("- not checked, the supported Go versions could not be read\n")
+		return
+	}
+	if len(goFindings) == 0 {
+		body.WriteString("- none\n")
+		return
+	}
+
+	for _, f := range goFindings {
+		writeGo(body, f)
+	}
+}
+
+// goKey returns what identifies a Go finding by its minor and by the stage
+// of its support.
+func goKey(f notify.GoFinding) string {
+	return fmt.Sprintf("%s/%t", f.Key(), f.Ended)
+}
+
 // countModules returns how many distinct deprecated modules and how many
 // distinct retracted versions the findings hold.
 func countModules(findings []notify.ModuleFinding) (int, int) {
@@ -339,6 +429,22 @@ func countModules(findings []notify.ModuleFinding) (int, int) {
 	}
 
 	return len(keys), len(versions)
+}
+
+// countGo returns how many distinct Go minors are near the end of the
+// support and how many distinct Go minors are past it.
+func countGo(findings []notify.GoFinding) (int, int) {
+	ending := map[string]bool{}
+	ended := map[string]bool{}
+	for _, f := range findings {
+		if f.Ended {
+			ended[f.Key()] = true
+			continue
+		}
+		ending[f.Key()] = true
+	}
+
+	return len(ending), len(ended)
 }
 
 // count returns the name of a number of things, in singular for one and in

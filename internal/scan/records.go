@@ -2,6 +2,8 @@ package scan
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	"github.com/umono-cms/ops/internal/fetch"
 )
@@ -13,6 +15,7 @@ type Record struct {
 	Ref        string
 	Commit     string
 	GoVersion  string
+	Toolchain  string // the toolchain line of the ref's go.mod; "" when it has none
 	Vulns      []Vuln
 	Modules    []Module // the deprecated modules and retracted versions of the ref
 	ModulesErr error    // the error of reading Modules; the vulnerabilities of the ref are still valid
@@ -24,7 +27,8 @@ type Record struct {
 // that fails has its error in its Record and does not stop the others. The
 // deprecated modules and retracted versions of a ref are in its Record; when
 // they cannot be read, the error is in ModulesErr and the vulnerabilities of
-// the ref are still valid.
+// the ref are still valid. Toolchain is the toolchain line of the ref's go.mod,
+// while GoVersion is the Go the ref was scanned with.
 func (s *Scanner) Scan(ctx context.Context, results []fetch.Result) []Record {
 	records := make([]Record, 0, len(results))
 	for _, result := range results {
@@ -42,6 +46,11 @@ func (s *Scanner) Scan(ctx context.Context, results []fetch.Result) []Record {
 				GoVersion: goVersion,
 				Vulns:     vulns,
 				Err:       err,
+			}
+			// A read error is ignored here, because ScanDir already returns
+			// it as the error of the record.
+			if data, err := os.ReadFile(filepath.Join(ref.Dir, "go.mod")); err == nil {
+				record.Toolchain = Toolchain(data)
 			}
 			if err == nil {
 				record.Modules, record.ModulesErr = s.ModulesDir(ctx, ref.Dir, goVersion)

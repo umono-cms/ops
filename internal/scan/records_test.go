@@ -120,13 +120,14 @@ cat %q
 		ref       string
 		commit    string
 		goVersion string
+		toolchain string
 		vulns     []Vuln
 		errText   string
 	}{
-		{repo: "good", ref: "main", commit: latest, goVersion: "go1.21.2", vulns: affected},
-		{repo: "good", ref: "v0.1.0", commit: released, goVersion: "go1.26.11", vulns: affected},
+		{repo: "good", ref: "main", commit: latest, goVersion: "go1.21.2", toolchain: "go1.21.2", vulns: affected},
+		{repo: "good", ref: "v0.1.0", commit: released, goVersion: "go1.26.11", toolchain: "", vulns: affected},
 		{repo: "missing", errText: "unreachable"},
-		{repo: "broken", ref: "main", commit: brokenMain, goVersion: "go1.26.11", errText: "boom"},
+		{repo: "broken", ref: "main", commit: brokenMain, goVersion: "go1.26.11", toolchain: "", errText: "boom"},
 	}
 
 	for i, w := range want {
@@ -142,6 +143,9 @@ cat %q
 		}
 		if got.GoVersion != w.goVersion {
 			t.Errorf("Scan() record %d goVersion = %q, want %q", i, got.GoVersion, w.goVersion)
+		}
+		if got.Toolchain != w.toolchain {
+			t.Errorf("Scan() record %d toolchain = %q, want %q", i, got.Toolchain, w.toolchain)
 		}
 		if !slices.Equal(got.Vulns, w.vulns) {
 			t.Errorf("Scan() record %d vulns = %+v, want %+v", i, got.Vulns, w.vulns)

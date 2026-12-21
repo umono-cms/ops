@@ -87,6 +87,50 @@ func TestLoadStateOfV010(t *testing.T) {
 	if state.Retracted != nil {
 		t.Errorf("Load() Retracted = %v, want nil", state.Retracted)
 	}
+	if state.GoEnding != nil {
+		t.Errorf("Load() GoEnding = %v, want nil", state.GoEnding)
+	}
+	if state.GoEnded != nil {
+		t.Errorf("Load() GoEnded = %v, want nil", state.GoEnded)
+	}
+}
+
+func TestSaveAndLoadGo(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	want := State{
+		Vulns:    map[string]map[string]string{},
+		GoEnding: []string{"go1.26"},
+		GoEnded:  []string{"go1.25"},
+	}
+
+	if err := Save(path, want); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+
+	empty := filepath.Join(dir, "empty.json")
+	if err := Save(empty, State{Vulns: map[string]map[string]string{}}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	data, err := os.ReadFile(empty)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if strings.Contains(string(data), "go_ending") {
+		t.Errorf("Save() wrote %q, want no go_ending field", string(data))
+	}
+	if strings.Contains(string(data), "go_ended") {
+		t.Errorf("Save() wrote %q, want no go_ended field", string(data))
+	}
 }
 
 func TestSaveAndLoadModules(t *testing.T) {

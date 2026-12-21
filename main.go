@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	ops run      scan and send one e-mail with the new vulnerabilities, the new fixed versions, what failed and, when it is due, the weekly summary
+//	ops run      scan and send one e-mail with the new vulnerabilities, the new fixed versions, the new deprecated modules and retracted versions, the new Go versions near or past the end of the support, what failed and, when it is due, the weekly summary
 //	ops summary  scan and send the summary now; the time of the weekly summary does not change
 package main
 
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/umono-cms/ops/internal/fetch"
+	"github.com/umono-cms/ops/internal/gosupport"
 	"github.com/umono-cms/ops/internal/lock"
 	"github.com/umono-cms/ops/internal/mail"
 	"github.com/umono-cms/ops/internal/notify"
@@ -39,6 +41,7 @@ const (
 	gitTimeout         = 2 * time.Minute  // each git command
 	govulncheckTimeout = 10 * time.Minute // each ref
 	goListTimeout      = 2 * time.Minute  // each go list run
+	goDevTimeout       = time.Minute      // the request for the supported Go versions
 	smtpTimeout        = time.Minute      // each e-mail
 )
 
@@ -121,11 +124,15 @@ func runJob(ctx context.Context, command string) error {
 	fetcher := &fetch.Fetcher{Root: root, Timeout: gitTimeout}
 	scanner := &scan.Scanner{Toolchain: toolchain, Timeout: govulncheckTimeout, ListTimeout: goListTimeout}
 	sender := mail.Sender{Config: config, Password: password, Timeout: smtpTimeout}
+	client := &http.Client{Timeout: goDevTimeout}
 
 	r := runner.Runner{
 		StatePath: statePath,
 		Scan: func(ctx context.Context) []scan.Record {
 			return scanner.Scan(ctx, fetcher.FetchAll(ctx, fetch.Repos))
+		},
+		Supported: func(ctx context.Context) ([]string, error) {
+			return gosupport.Fetch(ctx, client, gosupport.URL)
 		},
 		Send: sender.Send,
 		Now:  time.Now,

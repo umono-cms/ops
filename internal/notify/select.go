@@ -137,6 +137,8 @@ func copyState(state State) State {
 		Vulns:      make(map[string]map[string]string, len(state.Vulns)),
 		Deprecated: slices.Clone(state.Deprecated),
 		Retracted:  slices.Clone(state.Retracted),
+		GoEnding:   slices.Clone(state.GoEnding),
+		GoEnded:    slices.Clone(state.GoEnded),
 		Summary:    state.Summary,
 	}
 	for id, modules := range state.Vulns {
