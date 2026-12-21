@@ -24,51 +24,65 @@ type Runner struct {
 	Now  func() time.Time
 }
 
-// Run is the run of the timer. It returns every error of the run joined,
-// so the command ends with a code that is not 0 and the error is written
-// to the journal.
+// Run is the run of the timer. It sends at most one e-mail: the new
+// vulnerabilities, the new fixed versions, what failed and, when it is due,
+// the weekly summary. It returns every error of the run joined, so the
+// command ends with a code that is not 0 and the error is written to the
+// journal.
 func (r Runner) Run(ctx context.Context) error {
 	start := r.Now()
 
 	state, err := notify.Load(r.StatePath)
 	if err != nil {
 		// The state is never reset: a state that cannot be read stops the
-		// run before the scan, so no vulnerability is reported again.
-		return errors.Join(err, r.sendFailure(ctx, nil, []error{err}))
+		// run before the scan, so no vulnerability is reported again. The
+		// e-mail tells that the run failed.
+		message, ok := mail.RunMessage(mail.Report{Errors: []error{err}})
+		if !ok {
+			return err
+		}
+
+		var sendErr error
+		if err := r.Send(ctx, message); err != nil {
+			sendErr = fmt.Errorf("send the e-mail: %w", err)
+		}
+
+		return errors.Join(err, sendErr)
 	}
 
 	records := r.Scan(ctx)
 
-	var others []error
-	for _, n := range notify.Select(state, records) {
-		err := r.Send(ctx, mail.NotificationMessage(n))
-		if err != nil {
-			// The notification is not marked, so the next run sends it again.
-			others = append(others, fmt.Errorf("send the notification of %s: %w", n.ID, err))
-			continue
-		}
+	notifications := notify.Select(state, records)
+	due := notify.SummaryDue(state, start)
+	errs := recordErrors(records)
 
+	message, ok := mail.RunMessage(mail.Report{
+		Notifications: notifications,
+		Records:       records,
+		Summary:       due,
+		Scanned:       start,
+	})
+	if !ok {
+		return errors.Join(errs...)
+	}
+
+	if err := r.Send(ctx, message); err != nil {
+		// The state is not changed: the next run sends the same
+		// notifications and the summary again.
+		return errors.Join(append(errs, fmt.Errorf("send the e-mail: %w", err))...)
+	}
+
+	for _, n := range notifications {
 		state = notify.Mark(state, n)
-		if err := notify.Save(r.StatePath, state); err != nil {
-			others = append(others, fmt.Errorf("save the state: %w", err))
-		}
+	}
+	if due {
+		state = notify.MarkSummary(state, start)
+	}
+	if err := notify.Save(r.StatePath, state); err != nil {
+		errs = append(errs, fmt.Errorf("save the state: %w", err))
 	}
 
-	if notify.SummaryDue(state, start) {
-		err := r.Send(ctx, mail.SummaryMessage(records, start))
-		if err != nil {
-			others = append(others, fmt.Errorf("send the weekly summary: %w", err))
-		} else {
-			state = notify.MarkSummary(state, start)
-			if err := notify.Save(r.StatePath, state); err != nil {
-				others = append(others, fmt.Errorf("save the state: %w", err))
-			}
-		}
-	}
-
-	failure := r.sendFailure(ctx, records, others)
-
-	return errors.Join(append(recordErrors(records), append(others, failure)...)...)
+	return errors.Join(errs...)
 }
 
 // Summary sends the summary asked for by hand. It scans and sends only the
@@ -79,28 +93,15 @@ func (r Runner) Summary(ctx context.Context) error {
 
 	records := r.Scan(ctx)
 
-	err := r.Send(ctx, mail.SummaryMessage(records, start))
+	message, ok := mail.RunMessage(mail.Report{Records: records, Summary: true, Scanned: start})
 	var sendErr error
-	if err != nil {
-		sendErr = fmt.Errorf("send the summary: %w", err)
+	if ok {
+		if err := r.Send(ctx, message); err != nil {
+			sendErr = fmt.Errorf("send the summary: %w", err)
+		}
 	}
 
 	return errors.Join(append(recordErrors(records), sendErr)...)
-}
-
-// sendFailure sends the e-mail of what could not be done and returns the
-// error of the sending. It sends nothing when there is nothing to report.
-func (r Runner) sendFailure(ctx context.Context, records []scan.Record, errs []error) error {
-	message, ok := mail.FailureMessage(records, errs)
-	if !ok {
-		return nil
-	}
-
-	if err := r.Send(ctx, message); err != nil {
-		return fmt.Errorf("send the failure e-mail: %w", err)
-	}
-
-	return nil
 }
 
 // recordErrors returns one error per record that could not be fetched or

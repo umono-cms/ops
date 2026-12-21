@@ -50,6 +50,22 @@ func (s *fakeSender) subjects() []string {
 	return subjects
 }
 
+// vulnerabilityLines returns the lines of a body that write a
+// vulnerability, without the links to pkg.go.dev, which repeat the ID of the
+// vulnerability in their URL.
+func vulnerabilityLines(body string) string {
+	var kept []string
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "https://pkg.go.dev/vuln/") {
+			continue
+		}
+
+		kept = append(kept, line)
+	}
+
+	return strings.Join(kept, "\n")
+}
+
 // records is a scan of one ref with one vulnerability.
 func records() []scan.Record {
 	return []scan.Record{{
@@ -110,9 +126,19 @@ func TestRunFirstRun(t *testing.T) {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
 
-	want := []string{"[ops] GO-2026-6859: new vulnerability", "[ops] weekly summary"}
+	want := []string{"[ops] 1 new vulnerability, weekly summary"}
 	if got := sender.subjects(); !slices.Equal(got, want) {
 		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	// The summary leaves out the vulnerability that the e-mail tells
+	// above, so the ID is written only once.
+	if got := strings.Count(vulnerabilityLines(sender.sent[0].Body), "GO-2026-6859"); got != 1 {
+		t.Errorf("Run() sent GO-2026-6859 %d times in the body, want 1", got)
 	}
 
 	state, err := notify.Load(path)
@@ -129,58 +155,86 @@ func TestRunFirstRun(t *testing.T) {
 	}
 }
 
-func TestRunNotificationNotSent(t *testing.T) {
+// TestRunEmailNotSent checks that a run that cannot send its e-mail changes
+// nothing: the state stays as it was and the next run sends the same e-mail
+// again.
+func TestRunEmailNotSent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
-	sender := &fakeSender{
-		fail: func(m mail.Message) bool {
-			return m.Subject == "[ops] GO-2026-6859: new vulnerability"
-		},
+	state := notify.State{
+		Vulns:   map[string]map[string]string{"GO-2022-0646": {"github.com/aws/aws-sdk-go": ""}},
+		Summary: now.AddDate(0, 0, -7),
 	}
-	runner := newRunner(t, path, records(), sender)
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
 
-	err := runner.Run(context.Background())
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() = %v, want nil", err)
+	}
+
+	scanned := []scan.Record{{
+		Repo:      "cli",
+		Ref:       "main",
+		Commit:    "fedcba9876543210",
+		GoVersion: "go1.26.6",
+		Vulns: []scan.Vuln{{
+			ID:           "GO-2022-0646",
+			Module:       "github.com/aws/aws-sdk-go",
+			FixedVersion: "v1.56.0",
+		}, {
+			ID:           "GO-2026-6859",
+			Module:       "stdlib",
+			FixedVersion: "v1.26.11",
+		}},
+	}}
+
+	sender := &fakeSender{fail: func(m mail.Message) bool { return true }}
+	runner := newRunner(t, path, scanned, sender)
+
+	err = runner.Run(context.Background())
 	if err == nil {
 		t.Fatal("Run() = nil, want an error")
 	}
-	if !strings.Contains(err.Error(), "send the notification of GO-2026-6859") {
-		t.Errorf("Run() = %v, want an error about GO-2026-6859", err)
+	if !strings.Contains(err.Error(), "send the e-mail") {
+		t.Errorf("Run() = %v, want an error about the sending", err)
+	}
+	if got := sender.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
 	}
 
-	want := []string{"[ops] weekly summary", "[ops] scan failed"}
-	if got := sender.subjects(); !slices.Equal(got, want) {
-		t.Errorf("Run() sent %v, want %v", got, want)
-	}
-
-	var failure mail.Message
-	for _, m := range sender.sent {
-		if m.Subject == "[ops] scan failed" {
-			failure = m
-		}
-	}
-	if !strings.Contains(failure.Body, "send the notification of GO-2026-6859") {
-		t.Errorf("Run() sent the failure e-mail %q, want it to report GO-2026-6859", failure.Body)
-	}
-
-	state, err := notify.Load(path)
+	after, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("Load() = %v, want nil", err)
+		t.Fatalf("ReadFile() = %v, want nil", err)
 	}
-	if _, ok := state.Vulns["GO-2026-6859"]; ok {
-		t.Errorf("Run() saved Vulns = %v, want no GO-2026-6859", state.Vulns)
+	if !bytes.Equal(after, before) {
+		t.Errorf("Run() wrote %q to the state, want it unchanged", after)
 	}
 
-	// The next run sends the notification again and no summary, because
-	// the summary of the first run is on the same day.
+	// The next run sends the e-mail and saves the state.
 	second := &fakeSender{}
-	runner = newRunner(t, path, records(), second)
+	runner = newRunner(t, path, scanned, second)
 
 	if err := runner.Run(context.Background()); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
 
-	want = []string{"[ops] GO-2026-6859: new vulnerability"}
+	want := []string{"[ops] 1 new vulnerability, 1 fixed version available, weekly summary"}
 	if got := second.subjects(); !slices.Equal(got, want) {
 		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+	for _, id := range []string{"GO-2022-0646", "GO-2026-6859"} {
+		if _, ok := saved.Vulns[id]; !ok {
+			t.Errorf("Run() saved Vulns = %v, want %s", saved.Vulns, id)
+		}
+	}
+	if !saved.Summary.Equal(now) {
+		t.Errorf("Run() saved Summary = %v, want %v", saved.Summary, now)
 	}
 }
 
@@ -204,6 +258,14 @@ func TestRunStateCannotBeRead(t *testing.T) {
 		t.Errorf("Run() sent %v, want %v", got, want)
 	}
 
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	if !strings.Contains(sender.sent[0].Body, "Other errors:") {
+		t.Errorf("Run() sent the body %q, want it to report the other errors", sender.sent[0].Body)
+	}
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("ReadFile() = %v, want nil", err)
@@ -213,54 +275,15 @@ func TestRunStateCannotBeRead(t *testing.T) {
 	}
 }
 
-func TestRunSavesTheStateForEachEmail(t *testing.T) {
+// TestRunSavesAfterTheEmail checks that the state is saved only after the
+// e-mail is sent: the e-mail of a run does not see the vulnerabilities of
+// that same run.
+func TestRunSavesAfterTheEmail(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
-	sender := &fakeSender{
-		fail: func(m mail.Message) bool {
-			return m.Subject == "[ops] GO-2026-6859: new vulnerability"
-		},
-	}
-	runner := newRunner(t, path, twoVulns(), sender)
 
-	err := runner.Run(context.Background())
-	if err == nil {
-		t.Fatal("Run() = nil, want an error")
-	}
-	if !strings.Contains(err.Error(), "send the notification of GO-2026-6859") {
-		t.Errorf("Run() = %v, want an error about GO-2026-6859", err)
-	}
-
-	state, err := notify.Load(path)
-	if err != nil {
-		t.Fatalf("Load() = %v, want nil", err)
-	}
-
-	// Every e-mail saves its own state: the e-mail that was sent is
-	// remembered and the e-mail that failed is sent again next time.
-	if _, ok := state.Vulns["GO-2022-0646"]; !ok {
-		t.Errorf("Run() saved Vulns = %v, want GO-2022-0646", state.Vulns)
-	}
-	if _, ok := state.Vulns["GO-2026-6859"]; ok {
-		t.Errorf("Run() saved Vulns = %v, want no GO-2026-6859", state.Vulns)
-	}
-}
-
-// TestRunSavesBeforeTheNextEmail checks that the state is saved right after
-// every e-mail and before the next one is sent: a run that is killed halfway
-// does not send the e-mails that were sent again.
-func TestRunSavesBeforeTheNextEmail(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	state := notify.State{
-		Vulns:   map[string]map[string]string{},
-		Summary: now.AddDate(0, 0, -1),
-	}
-	if err := notify.Save(path, state); err != nil {
-		t.Fatalf("Save() = %v, want nil", err)
-	}
-
-	// Every e-mail reads the state from the disk: it holds the
-	// vulnerabilities of the e-mails that were sent before it.
-	var seen []string
+	// The e-mail reads the state from the disk: nothing of this run is
+	// saved yet.
+	var seen []bool
 	runner := Runner{
 		StatePath: path,
 		Scan: func(ctx context.Context) []scan.Record {
@@ -272,13 +295,7 @@ func TestRunSavesBeforeTheNextEmail(t *testing.T) {
 				t.Fatalf("Load() = %v, want nil", err)
 			}
 
-			ids := make([]string, 0, len(saved.Vulns))
-			for id := range saved.Vulns {
-				ids = append(ids, id)
-			}
-			slices.Sort(ids)
-
-			seen = append(seen, m.Subject+" | "+strings.Join(ids, ","))
+			seen = append(seen, len(saved.Vulns) > 0)
 
 			return nil
 		},
@@ -291,12 +308,9 @@ func TestRunSavesBeforeTheNextEmail(t *testing.T) {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
 
-	want := []string{
-		"[ops] GO-2022-0646: new vulnerability | ",
-		"[ops] GO-2026-6859: new vulnerability | GO-2022-0646",
-	}
+	want := []bool{false}
 	if !slices.Equal(seen, want) {
-		t.Errorf("Run() sent %v, want %v", seen, want)
+		t.Errorf("Run() sent the e-mail with the state %v, want %v", seen, want)
 	}
 
 	saved, err := notify.Load(path)
@@ -333,19 +347,17 @@ func TestRunRefThatCouldNotBeScanned(t *testing.T) {
 		t.Errorf("Run() = %v, want an error about registry", err)
 	}
 
-	want := []string{"[ops] weekly summary", "[ops] scan failed"}
+	want := []string{"[ops] scan failed, weekly summary"}
 	if got := sender.subjects(); !slices.Equal(got, want) {
 		t.Errorf("Run() sent %v, want %v", got, want)
 	}
 
-	var failure mail.Message
-	for _, m := range sender.sent {
-		if m.Subject == "[ops] scan failed" {
-			failure = m
-		}
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
 	}
-	if !strings.Contains(failure.Body, "- registry: the repository could not be fetched: git fetch: exit status 128") {
-		t.Errorf("Run() sent the failure e-mail %q, want it to report registry", failure.Body)
+
+	if !strings.Contains(sender.sent[0].Body, "- registry: the repository could not be fetched: git fetch: exit status 128") {
+		t.Errorf("Run() sent the body %q, want it to report registry", sender.sent[0].Body)
 	}
 
 	// The summary was sent, so it is marked and the next run sends none.
@@ -355,6 +367,154 @@ func TestRunRefThatCouldNotBeScanned(t *testing.T) {
 	}
 	if !state.Summary.Equal(now) {
 		t.Errorf("Run() saved Summary = %v, want %v", state.Summary, now)
+	}
+}
+
+// TestRunOneEmailForEverything checks that one run sends one e-mail that
+// tells everything: the new vulnerabilities, the new fixed versions, the
+// refs that could not be fetched or scanned and the weekly summary.
+func TestRunOneEmailForEverything(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{"GO-2022-0646": {"github.com/aws/aws-sdk-go": ""}},
+		Summary: now.AddDate(0, 0, -7),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	scanned := []scan.Record{{
+		Repo:      "cli",
+		Ref:       "main",
+		Commit:    "fedcba9876543210",
+		GoVersion: "go1.26.6",
+		Vulns: []scan.Vuln{{
+			ID:           "GO-2022-0646",
+			Module:       "github.com/aws/aws-sdk-go",
+			FixedVersion: "v1.56.0",
+		}, {
+			ID:           "GO-2026-6859",
+			Module:       "stdlib",
+			FixedVersion: "v1.26.11",
+		}},
+	}, {
+		Repo: "registry",
+		Err:  errors.New("git fetch: exit status 128"),
+	}}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, scanned, sender)
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "registry: git fetch: exit status 128") {
+		t.Errorf("Run() = %v, want an error about registry", err)
+	}
+
+	want := []string{"[ops] 1 new vulnerability, 1 fixed version available, scan failed, weekly summary"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	if strings.Contains(sender.sent[0].Subject, "GO-") {
+		t.Errorf("Run() sent the subject %q, want no vulnerability ID in it", sender.sent[0].Subject)
+	}
+
+	for _, part := range []string{
+		"New vulnerabilities:",
+		"Fixed versions available:",
+		"Refs that could not be fetched or scanned:",
+		"Weekly summary:",
+	} {
+		if !strings.Contains(sender.sent[0].Body, part) {
+			t.Errorf("Run() sent the body %q, want it to hold %q", sender.sent[0].Body, part)
+		}
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+
+	for _, id := range []string{"GO-2022-0646", "GO-2026-6859"} {
+		if _, ok := saved.Vulns[id]; !ok {
+			t.Errorf("Run() saved Vulns = %v, want %s", saved.Vulns, id)
+		}
+	}
+
+	if got := saved.Vulns["GO-2022-0646"]["github.com/aws/aws-sdk-go"]; got != "v1.56.0" {
+		t.Errorf("Run() saved the fixed version %q of GO-2022-0646, want %q", got, "v1.56.0")
+	}
+	if !saved.Summary.Equal(now) {
+		t.Errorf("Run() saved Summary = %v, want %v", saved.Summary, now)
+	}
+}
+
+// TestRunStateCannotBeSaved checks that a run that cannot save the state
+// sends its e-mail anyway and tells the error: the next run sends the same
+// e-mail again, because nothing was saved.
+func TestRunStateCannotBeSaved(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("Mkdir() = %v, want nil", err)
+	}
+	t.Cleanup(func() {
+		os.Chmod(dir, 0o700)
+	})
+
+	path := filepath.Join(dir, "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatalf("Chmod() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, records(), sender)
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "save the state") {
+		t.Errorf("Run() = %v, want an error about saving the state", err)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	// The state was not saved, so the next run sends the same e-mail again.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() = %v, want nil", err)
+	}
+
+	second := &fakeSender{}
+	runner = newRunner(t, path, records(), second)
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want := []string{"[ops] 1 new vulnerability"}
+	if got := second.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(second.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(second.sent))
 	}
 }
 
@@ -477,7 +637,7 @@ func TestSummaryWithAFailedRef(t *testing.T) {
 		t.Errorf("Summary() = %v, want an error about registry", err)
 	}
 
-	want := []string{"[ops] weekly summary"}
+	want := []string{"[ops] scan failed, weekly summary"}
 	if got := sender.subjects(); !slices.Equal(got, want) {
 		t.Errorf("Summary() sent %v, want %v", got, want)
 	}

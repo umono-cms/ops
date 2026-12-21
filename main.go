@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	ops run      scan, send the notifications, the failure e-mail and, when it is due, the weekly summary
+//	ops run      scan and send one e-mail with the new vulnerabilities, the new fixed versions, what failed and, when it is due, the weekly summary
 //	ops summary  scan and send the summary now; the time of the weekly summary does not change
 package main
 
