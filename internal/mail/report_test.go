@@ -48,9 +48,10 @@ func TestRunMessageEverySection(t *testing.T) {
 			},
 			{Repo: "registry", Err: errors.New("git fetch: exit status 128")},
 		},
-		Errors:  []error{errors.New("save the state: disk full")},
-		Summary: true,
-		Scanned: time.Date(2026, 11, 18, 9, 0, 0, 0, time.FixedZone("TRT", 3*60*60)),
+		Errors:    []error{errors.New("save the state: disk full")},
+		Supported: []string{"go1.27.5", "go1.26.12"},
+		Summary:   true,
+		Scanned:   time.Date(2026, 11, 18, 9, 0, 0, 0, time.FixedZone("TRT", 3*60*60)),
 	}
 
 	want := Message{
@@ -91,6 +92,9 @@ func TestRunMessageEverySection(t *testing.T) {
 			"- cli v0.3.0: stdlib, fixed in v1.26.11\n" +
 			"\n" +
 			"Deprecated modules and retracted versions:\n" +
+			"- none\n" +
+			"\n" +
+			"Go versions near or past the end of support:\n" +
 			"- none\n",
 	}
 
@@ -273,7 +277,10 @@ func TestRunMessageOnlySummary(t *testing.T) {
 			"- none\n" +
 			"\n" +
 			"Deprecated modules and retracted versions:\n" +
-			"- none\n",
+			"- none\n" +
+			"\n" +
+			"Go versions near or past the end of support:\n" +
+			"- not checked, the supported Go versions could not be read\n",
 	}
 
 	got, ok := RunMessage(report)
@@ -312,6 +319,47 @@ func TestRunMessageModules(t *testing.T) {
 	}
 }
 
+func TestRunMessageGo(t *testing.T) {
+	supported := []string{"go1.27.5", "go1.26.12"}
+	report := Report{
+		Go: []notify.GoFinding{
+			{Repo: "umono", Ref: "main", Toolchain: "go1.26.12", Ended: false, Supported: supported},
+			{Repo: "umono", Ref: "v0.10.0", Toolchain: "go1.26.11", Ended: false, Supported: supported},
+			{Repo: "cli", Ref: "main", Toolchain: "go1.25.8", Ended: true, Supported: supported},
+		},
+	}
+
+	want := Message{
+		Subject: "[ops] 1 Go minor near the end of support, 1 unsupported Go minor",
+		Body: "Go versions near or past the end of support:\n\n" +
+			"- umono main: go1.26.12, support ends with the next Go minor (supported: go1.27.5, go1.26.12)\n" +
+			"- umono v0.10.0: go1.26.11, support ends with the next Go minor (supported: go1.27.5, go1.26.12)\n" +
+			"- cli main: go1.25.8, no longer supported (supported: go1.27.5, go1.26.12)\n",
+	}
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got != want {
+		t.Errorf("RunMessage() = %q, want %q", got, want)
+	}
+}
+
+func TestRunMessageGoOnlySupported(t *testing.T) {
+	report := Report{
+		Supported: []string{"go1.27.5", "go1.26.12"},
+	}
+
+	got, ok := RunMessage(report)
+	if ok {
+		t.Errorf("RunMessage() ok = true, want false")
+	}
+	if want := (Message{}); got != want {
+		t.Errorf("RunMessage() = %q, want %q", got, want)
+	}
+}
+
 func TestRunMessageSummaryModules(t *testing.T) {
 	report := Report{
 		Modules: []notify.ModuleFinding{
@@ -334,7 +382,10 @@ func TestRunMessageSummaryModules(t *testing.T) {
 
 	wantSubject := "[ops] 1 deprecated module, weekly summary"
 	wantEnd := "Deprecated modules and retracted versions, besides those above:\n" +
-		"- umono main: example.com/old v1.0.0 is deprecated: Unmaintained.\n"
+		"- umono main: example.com/old v1.0.0 is deprecated: Unmaintained.\n" +
+		"\n" +
+		"Go versions near or past the end of support:\n" +
+		"- not checked, the supported Go versions could not be read\n"
 
 	got, ok := RunMessage(report)
 	if !ok {
@@ -348,6 +399,36 @@ func TestRunMessageSummaryModules(t *testing.T) {
 	}
 	if count := strings.Count(got.Body, "github.com/golang/protobuf"); count != 1 {
 		t.Errorf("RunMessage() body mentions github.com/golang/protobuf %d times, want 1", count)
+	}
+}
+
+func TestRunMessageSummaryGo(t *testing.T) {
+	supported := []string{"go1.27.5", "go1.26.12"}
+	report := Report{
+		Records: []scan.Record{
+			{Repo: "umono", Ref: "main", Toolchain: "go1.26.12"},
+			{Repo: "cli", Ref: "main", Toolchain: "go1.25.8"},
+		},
+		Go: []notify.GoFinding{
+			{Repo: "umono", Ref: "main", Toolchain: "go1.26.12", Supported: supported},
+		},
+		Supported: supported,
+		Summary:   true,
+	}
+
+	wantSubject := "[ops] 1 Go minor near the end of support, weekly summary"
+	wantEnd := "Go versions near or past the end of support, besides those above:\n" +
+		"- cli main: go1.25.8, no longer supported (supported: go1.27.5, go1.26.12)\n"
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got.Subject != wantSubject {
+		t.Errorf("RunMessage() subject = %q, want %q", got.Subject, wantSubject)
+	}
+	if !strings.HasSuffix(got.Body, wantEnd) {
+		t.Errorf("RunMessage() body = %q, want it to end in %q", got.Body, wantEnd)
 	}
 }
 
