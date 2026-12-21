@@ -16,8 +16,10 @@ import (
 // Scanner runs govulncheck in checked out refs.
 type Scanner struct {
 	Govulncheck string        // govulncheck binary; "govulncheck" when empty
+	Go          string        // go binary; "go" when empty
 	Toolchain   string        // Go for a ref whose go.mod has no toolchain line, for example "go1.26.11"
 	Timeout     time.Duration // limit for each govulncheck run; no limit when zero
+	ListTimeout time.Duration // limit for each go list run; no limit when zero
 }
 
 // ScanDir scans the module in dir with the Go of its go.mod's toolchain line,
@@ -55,6 +57,22 @@ func (s *Scanner) ScanDir(ctx context.Context, dir string) (goVersion string, vu
 	}
 
 	return goVersion, vulns, nil
+}
+
+// ModulesDir reads the build list of the module in dir with the Go goVersion
+// and returns its deprecated modules and retracted versions.
+func (s *Scanner) ModulesDir(ctx context.Context, dir, goVersion string) ([]Module, error) {
+	binary := s.Go
+	if binary == "" {
+		binary = "go"
+	}
+
+	out, err := command.Run(ctx, s.ListTimeout, dir, []string{"GOTOOLCHAIN=" + goVersion}, binary, "list", "-m", "-u", "-json", "-mod=readonly", "all")
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w", err)
+	}
+
+	return ReadModules(bytes.NewReader(out))
 }
 
 // Toolchain returns the version of the toolchain line of a go.mod, or "" when

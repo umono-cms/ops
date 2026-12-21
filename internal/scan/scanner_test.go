@@ -23,6 +23,16 @@ func fakeGovulncheck(t *testing.T, body string) string {
 	return path
 }
 
+// fakeGo writes a shell script that stands in for go and returns its path.
+func fakeGo(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "go")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+		t.Fatalf("write fake go: %v", err)
+	}
+	return path
+}
+
 // writeGoMod writes a go.mod with content into a temporary directory and
 // returns that directory.
 func writeGoMod(t *testing.T, content string) string {
@@ -192,5 +202,52 @@ func TestScanDirWithoutGoMod(t *testing.T) {
 	_, _, err := scanner.ScanDir(context.Background(), dir)
 	if err == nil {
 		t.Fatal("ScanDir() error = nil, want error")
+	}
+}
+
+func TestModulesDir(t *testing.T) {
+	dir := t.TempDir()
+	fixture, err := filepath.Abs("testdata/modules.json")
+	if err != nil {
+		t.Fatalf("filepath.Abs() error = %v", err)
+	}
+	log := filepath.Join(t.TempDir(), "log")
+
+	body := fmt.Sprintf(`echo "$GOTOOLCHAIN $*" > %q
+cat %q
+`, log, fixture)
+	scanner := &Scanner{Go: fakeGo(t, body)}
+
+	modules, err := scanner.ModulesDir(context.Background(), dir, "go1.26.11")
+	if err != nil {
+		t.Fatalf("ModulesDir() error = %v", err)
+	}
+	if len(modules) != 3 {
+		t.Fatalf("ModulesDir() modules = %+v, want 3 modules", modules)
+	}
+
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+	want := "go1.26.11 list -m -u -json -mod=readonly all"
+	if got := strings.TrimRight(string(data), "\n"); got != want {
+		t.Errorf("go list call = %q, want %q", got, want)
+	}
+}
+
+func TestModulesDirFails(t *testing.T) {
+	dir := t.TempDir()
+	scanner := &Scanner{Go: fakeGo(t, "echo boom >&2\nexit 1\n")}
+
+	_, err := scanner.ModulesDir(context.Background(), dir, "go1.26.11")
+	if err == nil {
+		t.Fatal("ModulesDir() error = nil, want error")
+	}
+	if !strings.Contains(err.Error(), "go list") {
+		t.Errorf("ModulesDir() error = %q, want it to contain %q", err.Error(), "go list")
+	}
+	if !strings.Contains(err.Error(), "boom") {
+		t.Errorf("ModulesDir() error = %q, want it to contain %q", err.Error(), "boom")
 	}
 }
