@@ -2,6 +2,8 @@
 
 Infrastructure jobs of Umono that run on the VPS. The first job is the scheduled `govulncheck` scan of Umono's repositories.
 
+ops is Umono's own infrastructure and is not written to be run for other projects: the scanned repositories, the e-mails and the files on the VPS are Umono's. It is public so that the code of the scan that the `SECURITY.md` of [Umono](https://github.com/umono-cms/umono/blob/main/SECURITY.md) and of [Compono](https://github.com/umono-cms/compono/blob/main/SECURITY.md) describe can be read.
+
 ## Commands
 
 - `ops run` is the run of the timer. It fetches and scans the repositories and sends at most one e-mail. Its sections are the new vulnerabilities, the vulnerabilities whose fixed version is seen for the first time, the deprecated modules and retracted versions seen for the first time, the Go versions near or past the end of their support seen for the first time, the Alpine branches near or past the end of their support seen for the first time, the refs that could not be fetched or scanned, the other errors of the run and, when it is due, the weekly summary. An empty section is left out, and a run with nothing to show sends no e-mail. The subject names the sections with fixed text and counts only, for example `[ops] 5 new vulnerabilities, weekly summary`. The vulnerability IDs are in the body.
@@ -151,3 +153,7 @@ A release is opened by `.github/workflows/release.yml` when a `vMAJOR.MINOR.PATC
 - The release has no files: no binary, archive or checksum. The VPS installs ops with `go install` from the tag (see *Installation on the VPS*), which Go's checksum database verifies.
 - GoReleaser is downloaded at a fixed version and checked against its SHA-256, and a hash that does not match opens no release. To update it, change `GORELEASER_VERSION` and take `GORELEASER_SHA256` from the line of `goreleaser_Linux_x86_64.tar.gz` in the `checksums.txt` of that GoReleaser release.
 - The workflow uses no secret of its own, only the `GITHUB_TOKEN` that GitHub gives it. Only the job that opens the release can write to the repository.
+
+## License
+
+[MIT](LICENSE)
