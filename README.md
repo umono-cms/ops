@@ -81,6 +81,7 @@ What earlier e-mails reported is kept in `~/.local/state/ops/state.json` (`$XDG_
 Each ref is scanned with `govulncheck -format json`, and its build list is read with `go list -m -u`, with the Go of the `toolchain` line of its `go.mod`, set through `GOTOOLCHAIN`. A ref without a `toolchain` line is scanned with the toolchain of ops's own `go.mod`.
 
 - Go is installed for the user that runs the scan, in `~/.local/go/` (its `go` command is `~/.local/go/bin/go`). The `go` command downloads the toolchain of each ref into the module cache (`~/go/pkg/mod/`) on first use.
+- The minor of the Go on the VPS is the minor of the `toolchain` line of ops's own `go.mod`. When that line moves to a new minor, the Go on the VPS moves to it too, and `govulncheck` is installed again with it: `govulncheck` cannot read a `go` line newer than the Go that built it, and fails with "package requires newer Go version".
 - `govulncheck` is installed with the version in the CI workflow (`.github/workflows/ci.yml`): `go install golang.org/x/vuln/cmd/govulncheck@<version>`. It lands in `~/go/bin/`.
 - The scan needs to reach `proxy.golang.org` for toolchains, modules and the deprecations and retractions of the modules, and `vuln.go.dev` for the vulnerability database.
 
