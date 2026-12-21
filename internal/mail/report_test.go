@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/umono-cms/ops/internal/alpine"
 	"github.com/umono-cms/ops/internal/notify"
 	"github.com/umono-cms/ops/internal/scan"
 )
@@ -95,7 +96,10 @@ func TestRunMessageEverySection(t *testing.T) {
 			"- none\n" +
 			"\n" +
 			"Go versions near or past the end of support:\n" +
-			"- none\n",
+			"- none\n" +
+			"\n" +
+			"Alpine branches near or past the end of support:\n" +
+			"- not checked, the Alpine branches could not be read\n",
 	}
 
 	got, ok := RunMessage(report)
@@ -280,7 +284,10 @@ func TestRunMessageOnlySummary(t *testing.T) {
 			"- none\n" +
 			"\n" +
 			"Go versions near or past the end of support:\n" +
-			"- not checked, the supported Go versions could not be read\n",
+			"- not checked, the supported Go versions could not be read\n" +
+			"\n" +
+			"Alpine branches near or past the end of support:\n" +
+			"- not checked, the Alpine branches could not be read\n",
 	}
 
 	got, ok := RunMessage(report)
@@ -385,7 +392,10 @@ func TestRunMessageSummaryModules(t *testing.T) {
 		"- umono main: example.com/old v1.0.0 is deprecated: Unmaintained.\n" +
 		"\n" +
 		"Go versions near or past the end of support:\n" +
-		"- not checked, the supported Go versions could not be read\n"
+		"- not checked, the supported Go versions could not be read\n" +
+		"\n" +
+		"Alpine branches near or past the end of support:\n" +
+		"- not checked, the Alpine branches could not be read\n"
 
 	got, ok := RunMessage(report)
 	if !ok {
@@ -418,7 +428,125 @@ func TestRunMessageSummaryGo(t *testing.T) {
 
 	wantSubject := "[ops] 1 Go minor near the end of support, weekly summary"
 	wantEnd := "Go versions near or past the end of support, besides those above:\n" +
-		"- cli main: go1.25.8, no longer supported (supported: go1.27.5, go1.26.12)\n"
+		"- cli main: go1.25.8, no longer supported (supported: go1.27.5, go1.26.12)\n" +
+		"\n" +
+		"Alpine branches near or past the end of support:\n" +
+		"- not checked, the Alpine branches could not be read\n"
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got.Subject != wantSubject {
+		t.Errorf("RunMessage() subject = %q, want %q", got.Subject, wantSubject)
+	}
+	if !strings.HasSuffix(got.Body, wantEnd) {
+		t.Errorf("RunMessage() body = %q, want it to end in %q", got.Body, wantEnd)
+	}
+}
+
+func TestRunMessageAlpine(t *testing.T) {
+	supported := []string{"3.25", "3.21"}
+	report := Report{
+		Alpine: []notify.AlpineFinding{
+			{Repo: "umono", Ref: "main", Branch: "3.21", EOL: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), Supported: supported},
+			{Repo: "umono", Ref: "v0.11.0", Branch: "3.20", Ended: true, EOL: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Supported: supported},
+		},
+	}
+
+	want := Message{
+		Subject: "[ops] 1 Alpine branch near the end of support, 1 unsupported Alpine branch",
+		Body: "Alpine branches near or past the end of support:\n\n" +
+			"- umono main: Alpine 3.21, support of the main repository ends on 2027-02-01 (supported: 3.25, 3.21)\n" +
+			"- umono v0.11.0: Alpine 3.20, support of the main repository ended on 2026-11-01 (supported: 3.25, 3.21)\n",
+	}
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got != want {
+		t.Errorf("RunMessage() = %q, want %q", got, want)
+	}
+}
+
+func TestRunMessageAlpineCountsBranches(t *testing.T) {
+	supported := []string{"3.25", "3.21"}
+	report := Report{
+		Alpine: []notify.AlpineFinding{
+			{Repo: "umono", Ref: "main", Branch: "3.20", Ended: true, EOL: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Supported: supported},
+			{Repo: "umono", Ref: "v0.11.0", Branch: "3.20", Ended: true, EOL: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Supported: supported},
+		},
+	}
+
+	want := Message{
+		Subject: "[ops] 1 unsupported Alpine branch",
+		Body: "Alpine branches near or past the end of support:\n\n" +
+			"- umono main: Alpine 3.20, support of the main repository ended on 2026-11-01 (supported: 3.25, 3.21)\n" +
+			"- umono v0.11.0: Alpine 3.20, support of the main repository ended on 2026-11-01 (supported: 3.25, 3.21)\n",
+	}
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got != want {
+		t.Errorf("RunMessage() = %q, want %q", got, want)
+	}
+}
+
+func TestRunMessageSummaryAlpine(t *testing.T) {
+	supported := []string{"3.25", "3.21"}
+	report := Report{
+		Records: []scan.Record{
+			{Repo: "umono", Ref: "main", Alpine: "3.21"},
+			{Repo: "umono", Ref: "v0.11.0", Alpine: "3.20"},
+		},
+		Alpine: []notify.AlpineFinding{
+			{Repo: "umono", Ref: "main", Branch: "3.21", EOL: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), Supported: supported},
+		},
+		Branches: []alpine.Branch{
+			{Name: "3.25", EOL: time.Date(2028, 11, 1, 0, 0, 0, 0, time.UTC)},
+			{Name: "3.21", EOL: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)},
+			{Name: "3.20", EOL: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)},
+		},
+		Summary: true,
+		Scanned: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+	}
+
+	wantSubject := "[ops] 1 Alpine branch near the end of support, weekly summary"
+	wantEnd := "Alpine branches near or past the end of support, besides those above:\n" +
+		"- umono v0.11.0: Alpine 3.20, support of the main repository ended on 2026-11-01 (supported: 3.25, 3.21)\n"
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got.Subject != wantSubject {
+		t.Errorf("RunMessage() subject = %q, want %q", got.Subject, wantSubject)
+	}
+	if !strings.HasSuffix(got.Body, wantEnd) {
+		t.Errorf("RunMessage() body = %q, want it to end in %q", got.Body, wantEnd)
+	}
+}
+
+func TestRunMessageSummaryAlpineNone(t *testing.T) {
+	report := Report{
+		Records: []scan.Record{
+			{Repo: "umono", Ref: "main", Alpine: "3.25"},
+		},
+		Branches: []alpine.Branch{
+			{Name: "3.25", EOL: time.Date(2028, 11, 1, 0, 0, 0, 0, time.UTC)},
+			{Name: "3.21", EOL: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)},
+			{Name: "3.20", EOL: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)},
+		},
+		Summary: true,
+		Scanned: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+	}
+
+	wantSubject := "[ops] weekly summary"
+	wantEnd := "Alpine branches near or past the end of support:\n" +
+		"- none\n"
 
 	got, ok := RunMessage(report)
 	if !ok {
