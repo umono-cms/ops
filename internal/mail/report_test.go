@@ -88,7 +88,10 @@ func TestRunMessageEverySection(t *testing.T) {
 			"\n" +
 			"GO-2026-6859\n" +
 			"https://pkg.go.dev/vuln/GO-2026-6859\n" +
-			"- cli v0.3.0: stdlib, fixed in v1.26.11\n",
+			"- cli v0.3.0: stdlib, fixed in v1.26.11\n" +
+			"\n" +
+			"Deprecated modules and retracted versions:\n" +
+			"- none\n",
 	}
 
 	got, ok := RunMessage(report)
@@ -267,6 +270,9 @@ func TestRunMessageOnlySummary(t *testing.T) {
 			"- umono main at 0123456789ab\n" +
 			"\n" +
 			"Vulnerabilities that still affect a ref:\n" +
+			"- none\n" +
+			"\n" +
+			"Deprecated modules and retracted versions:\n" +
 			"- none\n",
 	}
 
@@ -276,6 +282,72 @@ func TestRunMessageOnlySummary(t *testing.T) {
 	}
 	if got != want {
 		t.Errorf("RunMessage() = %q, want %q", got, want)
+	}
+}
+
+func TestRunMessageModules(t *testing.T) {
+	report := Report{
+		Modules: []notify.ModuleFinding{
+			{Repo: "cli", Ref: "main", Module: "github.com/golang/protobuf", Version: "v1.5.4", Message: "Use google.golang.org/protobuf."},
+			{Repo: "umono", Ref: "main", Module: "github.com/golang/protobuf", Version: "v1.5.4", Message: "Use google.golang.org/protobuf."},
+			{Repo: "umono", Ref: "main", Module: "example.com/both", Version: "v0.3.0", Retracted: true, Message: "Broken.\nUse v0.3.1."},
+		},
+	}
+
+	want := Message{
+		Subject: "[ops] 1 deprecated module, 1 retracted version",
+		Body: "Deprecated modules and retracted versions:\n\n" +
+			"- cli main: github.com/golang/protobuf v1.5.4 is deprecated: Use google.golang.org/protobuf.\n" +
+			"- umono main: github.com/golang/protobuf v1.5.4 is deprecated: Use google.golang.org/protobuf.\n" +
+			"- umono main: example.com/both v0.3.0 is retracted: Broken.\n" +
+			"  Use v0.3.1.\n",
+	}
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got != want {
+		t.Errorf("RunMessage() = %q, want %q", got, want)
+	}
+}
+
+func TestRunMessageSummaryModules(t *testing.T) {
+	report := Report{
+		Modules: []notify.ModuleFinding{
+			{Repo: "umono", Ref: "main", Module: "github.com/golang/protobuf", Version: "v1.5.4", Message: "Use google.golang.org/protobuf."},
+		},
+		Records: []scan.Record{
+			{
+				Repo:   "umono",
+				Ref:    "main",
+				Commit: "0123456789abcdef",
+				Modules: []scan.Module{
+					{Path: "github.com/golang/protobuf", Version: "v1.5.4", Deprecated: "Use google.golang.org/protobuf."},
+					{Path: "example.com/old", Version: "v1.0.0", Deprecated: "Unmaintained."},
+				},
+			},
+		},
+		Summary: true,
+		Scanned: time.Date(2026, 11, 18, 6, 0, 0, 0, time.UTC),
+	}
+
+	wantSubject := "[ops] 1 deprecated module, weekly summary"
+	wantEnd := "Deprecated modules and retracted versions, besides those above:\n" +
+		"- umono main: example.com/old v1.0.0 is deprecated: Unmaintained.\n"
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got.Subject != wantSubject {
+		t.Errorf("RunMessage() subject = %q, want %q", got.Subject, wantSubject)
+	}
+	if !strings.HasSuffix(got.Body, wantEnd) {
+		t.Errorf("RunMessage() body = %q, want it to end in %q", got.Body, wantEnd)
+	}
+	if count := strings.Count(got.Body, "github.com/golang/protobuf"); count != 1 {
+		t.Errorf("RunMessage() body mentions github.com/golang/protobuf %d times, want 1", count)
 	}
 }
 

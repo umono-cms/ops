@@ -53,12 +53,15 @@ func (r Runner) Run(ctx context.Context) error {
 	records := r.Scan(ctx)
 
 	notifications := notify.Select(state, records)
+	modules := notify.SelectModules(state, records)
 	due := notify.SummaryDue(state, start)
-	errs := recordErrors(records)
+	errs := append(recordErrors(records), moduleErrors(records)...)
 
 	message, ok := mail.RunMessage(mail.Report{
 		Notifications: notifications,
+		Modules:       modules,
 		Records:       records,
+		Errors:        moduleErrors(records),
 		Summary:       due,
 		Scanned:       start,
 	})
@@ -75,6 +78,7 @@ func (r Runner) Run(ctx context.Context) error {
 	for _, n := range notifications {
 		state = notify.Mark(state, n)
 	}
+	state = notify.MarkModules(state, modules)
 	if due {
 		state = notify.MarkSummary(state, start)
 	}
@@ -93,7 +97,9 @@ func (r Runner) Summary(ctx context.Context) error {
 
 	records := r.Scan(ctx)
 
-	message, ok := mail.RunMessage(mail.Report{Records: records, Summary: true, Scanned: start})
+	errs := moduleErrors(records)
+
+	message, ok := mail.RunMessage(mail.Report{Records: records, Errors: errs, Summary: true, Scanned: start})
 	var sendErr error
 	if ok {
 		if err := r.Send(ctx, message); err != nil {
@@ -101,7 +107,7 @@ func (r Runner) Summary(ctx context.Context) error {
 		}
 	}
 
-	return errors.Join(append(recordErrors(records), sendErr)...)
+	return errors.Join(append(recordErrors(records), append(errs, sendErr)...)...)
 }
 
 // recordErrors returns one error per record that could not be fetched or
@@ -118,6 +124,21 @@ func recordErrors(records []scan.Record) []error {
 			name = record.Repo + " " + record.Ref
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", name, record.Err))
+	}
+
+	return errs
+}
+
+// moduleErrors returns one error per record whose modules could not be
+// read, named by its repo and ref.
+func moduleErrors(records []scan.Record) []error {
+	var errs []error
+	for _, record := range records {
+		if record.Err != nil || record.ModulesErr == nil {
+			continue
+		}
+
+		errs = append(errs, fmt.Errorf("%s %s: read the modules: %w", record.Repo, record.Ref, record.ModulesErr))
 	}
 
 	return errs

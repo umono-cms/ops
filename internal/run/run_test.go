@@ -99,6 +99,22 @@ func twoVulns() []scan.Record {
 	}}
 }
 
+// deprecatedModules is a scan of one ref without vulnerabilities that uses
+// one deprecated module.
+func deprecatedModules() []scan.Record {
+	return []scan.Record{{
+		Repo:      "cli",
+		Ref:       "main",
+		Commit:    "fedcba9876543210",
+		GoVersion: "go1.26.6",
+		Modules: []scan.Module{{
+			Path:       "github.com/golang/protobuf",
+			Version:    "v1.5.4",
+			Deprecated: "Use google.golang.org/protobuf.",
+		}},
+	}}
+}
+
 // newRunner returns a Runner that scans records and sends with sender.
 func newRunner(t *testing.T, path string, scanned []scan.Record, sender *fakeSender) Runner {
 	t.Helper()
@@ -652,5 +668,160 @@ func TestSummaryWithAFailedRef(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "send the summary") {
 		t.Errorf("Summary() = %v, want an error about the sending", err)
+	}
+}
+
+// TestRunModules checks that a run tells the deprecated modules that were
+// seen for the first time and that it reports them only once.
+func TestRunModules(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, deprecatedModules(), sender)
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want := []string{"[ops] 1 deprecated module"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+
+	wantDeprecated := []string{"github.com/golang/protobuf"}
+	if !slices.Equal(saved.Deprecated, wantDeprecated) {
+		t.Errorf("Run() saved Deprecated = %v, want %v", saved.Deprecated, wantDeprecated)
+	}
+
+	// The deprecated module was reported, so the next run sends nothing.
+	second := &fakeSender{}
+	runner = newRunner(t, path, deprecatedModules(), second)
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	if got := second.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+}
+
+// TestRunModulesNotSent checks that a run that cannot send its e-mail marks
+// nothing: the deprecated modules are told again by the next run.
+func TestRunModulesNotSent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{fail: func(m mail.Message) bool { return true }}
+	runner := newRunner(t, path, deprecatedModules(), sender)
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "send the e-mail") {
+		t.Errorf("Run() = %v, want an error about the sending", err)
+	}
+
+	if got := sender.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+	if len(saved.Deprecated) != 0 {
+		t.Errorf("Run() saved Deprecated = %v, want nothing", saved.Deprecated)
+	}
+
+	// The next run sends the e-mail and saves the state.
+	second := &fakeSender{}
+	runner = newRunner(t, path, deprecatedModules(), second)
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want := []string{"[ops] 1 deprecated module"}
+	if got := second.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+}
+
+// TestRunModulesCannotBeRead checks that a run whose modules could not be
+// read tells the error and that it keeps the vulnerabilities of the ref.
+func TestRunModulesCannotBeRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	scanned := records()
+	scanned[0].ModulesErr = errors.New("go list: exit status 1: lookup failed")
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, scanned, sender)
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "cli main: read the modules: go list: exit status 1: lookup failed") {
+		t.Errorf("Run() = %v, want an error about the modules", err)
+	}
+
+	want := []string{"[ops] 1 new vulnerability, scan failed"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	for _, part := range []string{
+		"Other errors:",
+		"cli main: read the modules: go list: exit status 1: lookup failed",
+	} {
+		if !strings.Contains(sender.sent[0].Body, part) {
+			t.Errorf("Run() sent the body %q, want it to hold %q", sender.sent[0].Body, part)
+		}
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+
+	wantVulns := map[string]map[string]string{"GO-2026-6859": {"stdlib": "v1.26.11"}}
+	if !reflect.DeepEqual(saved.Vulns, wantVulns) {
+		t.Errorf("Run() saved Vulns = %v, want %v", saved.Vulns, wantVulns)
 	}
 }

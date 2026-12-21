@@ -16,6 +16,9 @@ type Report struct {
 	// Notifications are the new vulnerabilities (New true) and the new
 	// fixed versions (New false).
 	Notifications []notify.Notification
+	// Modules are the deprecated modules and retracted versions seen for the
+	// first time.
+	Modules []notify.ModuleFinding
 	// Records are the scan; the records with an Err are the refs that
 	// could not be fetched or scanned.
 	Records []scan.Record
@@ -46,10 +49,23 @@ func writeVuln(body *strings.Builder, id string, affected []notify.Affected) {
 	}
 }
 
+// writeModule writes one deprecated module or retracted version: the repo,
+// the ref, the module, the version and the message of the owner. Every line
+// ends in "\n".
+func writeModule(body *strings.Builder, f notify.ModuleFinding) {
+	body.WriteString("- " + f.Repo + " " + f.Ref + ": " + f.Module + " " + f.Version)
+	if f.Retracted {
+		body.WriteString(" is retracted: " + indent(f.Message) + "\n")
+		return
+	}
+	body.WriteString(" is deprecated: " + indent(f.Message) + "\n")
+}
+
 // RunMessage is the e-mail of one run of ops: the new vulnerabilities, the
-// new fixed versions, the refs that could not be fetched or scanned, the
-// other errors of the run and, when the weekly summary is due, the summary
-// itself. It returns false when there is nothing to show.
+// new fixed versions, the deprecated modules and retracted versions seen for
+// the first time, the refs that could not be fetched or scanned, the other
+// errors of the run and, when the weekly summary is due, the summary itself.
+// It returns false when there is nothing to show.
 func RunMessage(r Report) (Message, bool) {
 	newVulns := make([]notify.Notification, 0, len(r.Notifications))
 	fixedVersions := make([]notify.Notification, 0, len(r.Notifications))
@@ -60,6 +76,8 @@ func RunMessage(r Report) (Message, bool) {
 		}
 		fixedVersions = append(fixedVersions, n)
 	}
+
+	deprecated, retracted := countModules(r.Modules)
 
 	failed := make([]scan.Record, 0, len(r.Records))
 	for _, record := range r.Records {
@@ -75,7 +93,7 @@ func RunMessage(r Report) (Message, bool) {
 		}
 	}
 
-	if len(newVulns) == 0 && len(fixedVersions) == 0 && len(failed) == 0 && len(others) == 0 && !r.Summary {
+	if len(newVulns) == 0 && len(fixedVersions) == 0 && len(r.Modules) == 0 && len(failed) == 0 && len(others) == 0 && !r.Summary {
 		return Message{}, false
 	}
 
@@ -110,6 +128,23 @@ func RunMessage(r Report) (Message, bool) {
 			writeVuln(&body, n.ID, n.Affected)
 		}
 		subjects = append(subjects, count(len(fixedVersions), "fixed version available", "fixed versions available"))
+	}
+
+	if len(r.Modules) > 0 {
+		if body.Len() > 0 {
+			body.WriteString("\n")
+		}
+		body.WriteString("Deprecated modules and retracted versions:\n")
+		body.WriteString("\n")
+		for _, f := range r.Modules {
+			writeModule(&body, f)
+		}
+		if deprecated > 0 {
+			subjects = append(subjects, count(deprecated, "deprecated module", "deprecated modules"))
+		}
+		if retracted > 0 {
+			subjects = append(subjects, count(retracted, "retracted version", "retracted versions"))
+		}
 	}
 
 	if len(failed) > 0 || len(others) > 0 {
@@ -148,9 +183,11 @@ func RunMessage(r Report) (Message, bool) {
 }
 
 // writeSummary writes the weekly summary: when the scan ran, the refs that
-// were scanned and the vulnerabilities that still affect them. The
+// were scanned, the vulnerabilities that still affect them and the deprecated
+// modules and retracted versions that the scan still finds. The
 // vulnerabilities that the notifications of the run already tell are left
-// out, because the e-mail tells them above.
+// out, because the e-mail tells them above; the same goes for the deprecated
+// modules and retracted versions that the run already tells.
 func writeSummary(body *strings.Builder, r Report) {
 	body.WriteString("Weekly summary:\n")
 	body.WriteString("\n")
@@ -218,26 +255,90 @@ func writeSummary(body *strings.Builder, r Report) {
 	}
 	if len(ids) == 0 {
 		body.WriteString("- none\n")
+	} else {
+		body.WriteString("\n")
+
+		for i, id := range ids {
+			if i > 0 {
+				body.WriteString("\n")
+			}
+
+			affected := groups[id]
+			slices.SortFunc(affected, func(a, b notify.Affected) int {
+				return cmp.Or(
+					strings.Compare(a.Repo, b.Repo),
+					strings.Compare(a.Ref, b.Ref),
+					strings.Compare(a.Module, b.Module),
+				)
+			})
+
+			writeVuln(body, id, affected)
+		}
+	}
+
+	body.WriteString("\n")
+	writeSummaryModules(body, r)
+}
+
+// writeSummaryModules writes the deprecated modules and retracted versions
+// that the scan still finds, leaving out the ones that the run already
+// tells. The heading is followed by the findings, or by "- none" when there
+// is none.
+func writeSummaryModules(body *strings.Builder, r Report) {
+	told := map[string]bool{}
+	toldRetracted := map[string]bool{}
+	for _, f := range r.Modules {
+		if f.Retracted {
+			toldRetracted[f.Key()] = true
+			continue
+		}
+		told[f.Key()] = true
+	}
+
+	modules := make([]notify.ModuleFinding, 0, len(r.Modules))
+	left := 0
+	for _, f := range notify.ModuleFindings(r.Records) {
+		if f.Retracted {
+			if toldRetracted[f.Key()] {
+				left++
+				continue
+			}
+		} else if told[f.Key()] {
+			left++
+			continue
+		}
+		modules = append(modules, f)
+	}
+
+	if left > 0 {
+		body.WriteString("Deprecated modules and retracted versions, besides those above:\n")
+	} else {
+		body.WriteString("Deprecated modules and retracted versions:\n")
+	}
+	if len(modules) == 0 {
+		body.WriteString("- none\n")
 		return
 	}
-	body.WriteString("\n")
 
-	for i, id := range ids {
-		if i > 0 {
-			body.WriteString("\n")
-		}
-
-		affected := groups[id]
-		slices.SortFunc(affected, func(a, b notify.Affected) int {
-			return cmp.Or(
-				strings.Compare(a.Repo, b.Repo),
-				strings.Compare(a.Ref, b.Ref),
-				strings.Compare(a.Module, b.Module),
-			)
-		})
-
-		writeVuln(body, id, affected)
+	for _, f := range modules {
+		writeModule(body, f)
 	}
+}
+
+// countModules returns how many distinct deprecated modules and how many
+// distinct retracted versions the findings hold.
+func countModules(findings []notify.ModuleFinding) (int, int) {
+	keys := map[string]bool{}
+	versions := map[string]bool{}
+	for _, f := range findings {
+		if f.Retracted {
+			versions[f.Key()] = true
+			continue
+		}
+		keys[f.Key()] = true
+	}
+
+	return len(keys), len(versions)
 }
 
 // count returns the name of a number of things, in singular for one and in
