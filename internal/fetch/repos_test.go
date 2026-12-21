@@ -12,3 +12,23 @@ func TestReposCheckTheDockerfileOfUmonoOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestReposFetchReleaseCheckerOverHTTPS checks that release-checker is
+// fetched over HTTPS and that it has no Dockerfile checked.
+func TestReposFetchReleaseCheckerOverHTTPS(t *testing.T) {
+	var found []Repo
+	for _, repo := range Repos {
+		if repo.Name == "release-checker" {
+			found = append(found, repo)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("Repos has %d entries named %q, want 1", len(found), "release-checker")
+	}
+	if want := "https://github.com/umono-cms/release-checker.git"; found[0].URL != want {
+		t.Errorf("Repos repo %q URL = %q, want %q", found[0].Name, found[0].URL, want)
+	}
+	if found[0].Dockerfile {
+		t.Errorf("Repos repo %q Dockerfile = true, want false", found[0].Name)
+	}
+}
