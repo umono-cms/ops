@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	ops run      scan and send one e-mail with the new vulnerabilities, the new fixed versions, the new deprecated modules and retracted versions, the new Go versions near or past the end of the support, what failed and, when it is due, the weekly summary
+//	ops run      scan and send one e-mail with the new vulnerabilities, the new fixed versions, the new deprecated modules and retracted versions, the new Go versions near or past the end of the support, the new Alpine branches near or past the end of the support, what failed and, when it is due, the weekly summary
 //	ops summary  scan and send the summary now; the time of the weekly summary does not change
 package main
 
@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/umono-cms/ops/internal/alpine"
 	"github.com/umono-cms/ops/internal/fetch"
 	"github.com/umono-cms/ops/internal/gosupport"
 	"github.com/umono-cms/ops/internal/lock"
@@ -42,6 +43,7 @@ const (
 	govulncheckTimeout = 10 * time.Minute // each ref
 	goListTimeout      = 2 * time.Minute  // each go list run
 	goDevTimeout       = time.Minute      // the request for the supported Go versions
+	alpineTimeout      = time.Minute      // the request for the Alpine branches
 	smtpTimeout        = time.Minute      // each e-mail
 )
 
@@ -125,6 +127,7 @@ func runJob(ctx context.Context, command string) error {
 	scanner := &scan.Scanner{Toolchain: toolchain, Timeout: govulncheckTimeout, ListTimeout: goListTimeout}
 	sender := mail.Sender{Config: config, Password: password, Timeout: smtpTimeout}
 	client := &http.Client{Timeout: goDevTimeout}
+	alpineClient := &http.Client{Timeout: alpineTimeout}
 
 	r := runner.Runner{
 		StatePath: statePath,
@@ -133,6 +136,9 @@ func runJob(ctx context.Context, command string) error {
 		},
 		Supported: func(ctx context.Context) ([]string, error) {
 			return gosupport.Fetch(ctx, client, gosupport.URL)
+		},
+		Branches: func(ctx context.Context) ([]alpine.Branch, error) {
+			return alpine.Fetch(ctx, alpineClient, alpine.URL)
 		},
 		Send: sender.Send,
 		Now:  time.Now,
