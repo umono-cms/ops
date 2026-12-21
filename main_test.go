@@ -75,8 +75,9 @@ func TestServiceTimeoutIsAboveTheCommandTimeouts(t *testing.T) {
 	// Per repository at most six git commands (clone or fetch, for-each-ref,
 	// and rev-parse and checkout for main and the release tag), two refs to
 	// scan, each with a govulncheck and a go list run, one request for the
-	// supported Go versions per run and room for 20 e-mails.
-	worst := time.Duration(len(fetch.Repos))*(6*gitTimeout+2*govulncheckTimeout+2*goListTimeout) + goDevTimeout + 20*smtpTimeout
+	// supported Go versions and one for the Alpine branches per run and room
+	// for 20 e-mails.
+	worst := time.Duration(len(fetch.Repos))*(6*gitTimeout+2*govulncheckTimeout+2*goListTimeout) + goDevTimeout + alpineTimeout + 20*smtpTimeout
 
 	if timeout <= worst {
 		t.Errorf("the TimeoutStartSec of systemd/ops.service = %v, want more than %v", timeout, worst)

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/umono-cms/ops/internal/alpine"
 	"github.com/umono-cms/ops/internal/mail"
 	"github.com/umono-cms/ops/internal/notify"
 	"github.com/umono-cms/ops/internal/scan"
@@ -125,6 +126,33 @@ func oldToolchain() []scan.Record {
 		GoVersion: "go1.26.12",
 		Toolchain: "go1.26.12",
 	}}
+}
+
+// alpineBranch is a scan of one ref whose base image is the Alpine branch
+// 3.21.
+func alpineBranch() []scan.Record {
+	return []scan.Record{{
+		Repo:      "umono",
+		Ref:       "main",
+		Commit:    "0123456789abcdef",
+		GoVersion: "go1.27.5",
+		Alpine:    "3.21",
+	}}
+}
+
+// branches returns the Alpine branches to read: 3.25, whose support of the
+// main repository ends on the first of November 2028, and 3.21, whose support
+// of the main repository ends on ending.
+func branches(ending time.Time) func(ctx context.Context) ([]alpine.Branch, error) {
+	return func(ctx context.Context) ([]alpine.Branch, error) {
+		return []alpine.Branch{{
+			Name: "3.25",
+			EOL:  time.Date(2028, 11, 1, 0, 0, 0, 0, time.UTC),
+		}, {
+			Name: "3.21",
+			EOL:  ending,
+		}}, nil
+	}
 }
 
 // newRunner returns a Runner that scans records and sends with sender.
@@ -1108,6 +1136,319 @@ func TestSummaryGo(t *testing.T) {
 
 	wantBody := "Go versions near or past the end of support:\n" +
 		"- cli main: go1.26.12, support ends with the next Go minor (supported: go1.27.5, go1.26.12)\n"
+	if !strings.Contains(sender.sent[0].Body, wantBody) {
+		t.Errorf("Summary() sent the body %q, want it to hold %q", sender.sent[0].Body, wantBody)
+	}
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() = %v, want nil", err)
+	}
+	if !bytes.Equal(after, before) {
+		t.Errorf("Summary() wrote %q to the state, want it unchanged", after)
+	}
+}
+
+// TestRunAlpine checks that a run tells the Alpine branches near the end of
+// the support and that it reports every stage of a branch only once.
+func TestRunAlpine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, alpineBranch(), sender)
+	runner.Branches = branches(time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want := []string{"[ops] 1 Alpine branch near the end of support"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	wantBody := "- umono main: Alpine 3.21, support of the main repository ends on 2027-02-01 (supported: 3.25, 3.21)"
+	if !strings.Contains(sender.sent[0].Body, wantBody) {
+		t.Errorf("Run() sent the body %q, want it to hold %q", sender.sent[0].Body, wantBody)
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+
+	wantEnding := []string{"3.21"}
+	if !slices.Equal(saved.AlpineEnding, wantEnding) {
+		t.Errorf("Run() saved AlpineEnding = %v, want %v", saved.AlpineEnding, wantEnding)
+	}
+	if saved.AlpineEnded != nil {
+		t.Errorf("Run() saved AlpineEnded = %v, want nothing", saved.AlpineEnded)
+	}
+
+	// The Alpine branch was reported, so the next run sends nothing.
+	second := &fakeSender{}
+	runner = newRunner(t, path, alpineBranch(), second)
+	runner.Branches = branches(time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	if got := second.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+
+	// The branch is not supported anymore: the run tells it.
+	third := &fakeSender{}
+	runner = newRunner(t, path, alpineBranch(), third)
+	runner.Branches = branches(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want = []string{"[ops] 1 unsupported Alpine branch"}
+	if got := third.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(third.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(third.sent))
+	}
+
+	saved, err = notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+
+	if !slices.Equal(saved.AlpineEnding, wantEnding) {
+		t.Errorf("Run() saved AlpineEnding = %v, want %v", saved.AlpineEnding, wantEnding)
+	}
+
+	wantEnded := []string{"3.21"}
+	if !slices.Equal(saved.AlpineEnded, wantEnded) {
+		t.Errorf("Run() saved AlpineEnded = %v, want %v", saved.AlpineEnded, wantEnded)
+	}
+}
+
+// TestRunAlpineNotSent checks that a run that cannot send its e-mail marks
+// nothing: the Alpine branches are told again by the next run.
+func TestRunAlpineNotSent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{fail: func(m mail.Message) bool { return true }}
+	runner := newRunner(t, path, alpineBranch(), sender)
+	runner.Branches = branches(time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "send the e-mail") {
+		t.Errorf("Run() = %v, want an error about the sending", err)
+	}
+
+	if got := sender.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+	if saved.AlpineEnding != nil {
+		t.Errorf("Run() saved AlpineEnding = %v, want nothing", saved.AlpineEnding)
+	}
+
+	// The next run sends the e-mail and saves the state.
+	second := &fakeSender{}
+	runner = newRunner(t, path, alpineBranch(), second)
+	runner.Branches = branches(time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	want := []string{"[ops] 1 Alpine branch near the end of support"}
+	if got := second.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+}
+
+// TestRunAlpineCannotBeRead checks that a run whose Alpine branches could
+// not be read tells the error and that it marks nothing.
+func TestRunAlpineCannotBeRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, alpineBranch(), sender)
+	runner.Branches = func(ctx context.Context) ([]alpine.Branch, error) {
+		return nil, errors.New("GET https://alpinelinux.org/releases.json: 503 Service Unavailable")
+	}
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "read the Alpine branches: GET https://alpinelinux.org/releases.json: 503 Service Unavailable") {
+		t.Errorf("Run() = %v, want an error about the Alpine branches", err)
+	}
+
+	want := []string{"[ops] scan failed"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	for _, part := range []string{
+		"Other errors:",
+		"read the Alpine branches: GET https://alpinelinux.org/releases.json: 503 Service Unavailable",
+	} {
+		if !strings.Contains(sender.sent[0].Body, part) {
+			t.Errorf("Run() sent the body %q, want it to hold %q", sender.sent[0].Body, part)
+		}
+	}
+
+	saved, err := notify.Load(path)
+	if err != nil {
+		t.Fatalf("Load() = %v, want nil", err)
+	}
+	if saved.AlpineEnding != nil {
+		t.Errorf("Run() saved AlpineEnding = %v, want nothing", saved.AlpineEnding)
+	}
+}
+
+// TestRunDockerfileNotAnAlpineBranch checks that a run whose Dockerfile has
+// no Alpine branch tells the error.
+func TestRunDockerfileNotAnAlpineBranch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	scanned := []scan.Record{{
+		Repo:      "umono",
+		Ref:       "main",
+		GoVersion: "go1.27.5",
+		AlpineErr: errors.New("FROM debian:12: not an Alpine branch"),
+	}}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, scanned, sender)
+	runner.Branches = branches(time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+
+	err := runner.Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), "umono main: read the Alpine branch of the Dockerfile: FROM debian:12: not an Alpine branch") {
+		t.Errorf("Run() = %v, want an error about the Alpine branch of the Dockerfile", err)
+	}
+
+	want := []string{"[ops] scan failed"}
+	if got := sender.subjects(); !slices.Equal(got, want) {
+		t.Errorf("Run() sent %v, want %v", got, want)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Run() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	if !strings.Contains(sender.sent[0].Body, "umono main: read the Alpine branch of the Dockerfile: FROM debian:12: not an Alpine branch") {
+		t.Errorf("Run() sent the body %q, want it to hold the error of the Dockerfile", sender.sent[0].Body)
+	}
+}
+
+// TestRunWithoutDockerfile checks that a run tells nothing about a ref whose
+// repo has no Dockerfile.
+func TestRunWithoutDockerfile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	state := notify.State{
+		Vulns:   map[string]map[string]string{},
+		Summary: now.AddDate(0, 0, -1),
+	}
+	if err := notify.Save(path, state); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	scanned := []scan.Record{{
+		Repo:      "umono",
+		Ref:       "main",
+		GoVersion: "go1.27.5",
+	}}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, scanned, sender)
+	runner.Branches = branches(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+
+	if err := runner.Run(context.Background()); err != nil {
+		t.Fatalf("Run() = %v, want nil", err)
+	}
+
+	if got := sender.subjects(); len(got) != 0 {
+		t.Errorf("Run() sent %v, want nothing", got)
+	}
+}
+
+// TestSummaryAlpine checks that the summary tells the Alpine branches near
+// or past the end of the support and that it does not change the state.
+func TestSummaryAlpine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := notify.Save(path, notify.State{Summary: now.AddDate(0, 0, -6)}); err != nil {
+		t.Fatalf("Save() = %v, want nil", err)
+	}
+
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() = %v, want nil", err)
+	}
+
+	sender := &fakeSender{}
+	runner := newRunner(t, path, alpineBranch(), sender)
+	runner.Branches = branches(time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+
+	if err := runner.Summary(context.Background()); err != nil {
+		t.Fatalf("Summary() = %v, want nil", err)
+	}
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("Summary() sent %d e-mails, want 1", len(sender.sent))
+	}
+
+	wantBody := "Alpine branches near or past the end of support:\n" +
+		"- umono main: Alpine 3.21, support of the main repository ends on 2027-02-01 (supported: 3.25, 3.21)\n"
 	if !strings.Contains(sender.sent[0].Body, wantBody) {
 		t.Errorf("Summary() sent the body %q, want it to hold %q", sender.sent[0].Body, wantBody)
 	}

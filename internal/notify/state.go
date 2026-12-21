@@ -32,6 +32,13 @@ type State struct {
 	// reported, sorted.
 	GoEnded []string `json:"go_ended,omitempty"`
 
+	// AlpineEnding lists the Alpine branches, as "3.21", whose support was
+	// reported to end within three months, sorted.
+	AlpineEnding []string `json:"alpine_ending,omitempty"`
+	// AlpineEnded lists the Alpine branches, as "3.20", whose end of support
+	// was reported, sorted.
+	AlpineEnded []string `json:"alpine_ended,omitempty"`
+
 	// Summary is when the last weekly summary was sent. The zero time means
 	// no summary was sent yet. A summary that was asked for by hand does not
 	// change it.
@@ -60,8 +67,9 @@ func DefaultPath() (string, error) {
 // The file must hold exactly one JSON object with the known fields only:
 // unknown fields, trailing data and a missing or null "vulns" are errors. The
 // only empty state that loads is {"vulns": {}}. The "deprecated",
-// "retracted", "go_ending" and "go_ended" fields are optional: a state file
-// without them, as the state of v0.1.0, loads as well.
+// "retracted", "go_ending", "go_ended", "alpine_ending" and "alpine_ended"
+// fields are optional: a state file without them, as the state of v0.1.0,
+// loads as well.
 func Load(path string) (State, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

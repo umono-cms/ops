@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/umono-cms/ops/internal/alpine"
 	"github.com/umono-cms/ops/internal/mail"
 	"github.com/umono-cms/ops/internal/notify"
 	"github.com/umono-cms/ops/internal/scan"
@@ -24,15 +25,19 @@ type Runner struct {
 	// Supported reads the supported Go versions. When it is nil the Go
 	// versions are not checked.
 	Supported func(ctx context.Context) ([]string, error)
-	Now       func() time.Time
+	// Branches reads the Alpine branches. When it is nil the Alpine
+	// branches are not checked.
+	Branches func(ctx context.Context) ([]alpine.Branch, error)
+	Now      func() time.Time
 }
 
 // Run is the run of the timer. It sends at most one e-mail: the new
 // vulnerabilities, the new fixed versions, the new deprecated modules and
 // retracted versions, the new Go versions near or past the end of the
-// support, what failed and, when it is due, the weekly summary. It returns
-// every error of the run joined, so the command ends with a code that is not
-// 0 and the error is written to the journal.
+// support, the new Alpine branches near or past the end of the support,
+// what failed and, when it is due, the weekly summary. It returns every
+// error of the run joined, so the command ends with a code that is not 0 and
+// the error is written to the journal.
 func (r Runner) Run(ctx context.Context) error {
 	start := r.Now()
 
@@ -62,9 +67,16 @@ func (r Runner) Run(ctx context.Context) error {
 	modules := notify.SelectModules(state, records)
 	goFindings, checkErrs := notify.GoFindings(records, supported)
 	goVersions := notify.SelectGo(state, goFindings)
+
+	branches, branchesErrs := r.branches(ctx)
+	alpineFindings, alpineErrs := notify.AlpineFindings(records, branches, start)
+	alpineSelected := notify.SelectAlpine(state, alpineFindings)
+
 	due := notify.SummaryDue(state, start)
 	others := append(moduleErrors(records), supportedErrs...)
 	others = append(others, checkErrs...)
+	others = append(others, branchesErrs...)
+	others = append(others, alpineErrs...)
 	errs := append(recordErrors(records), others...)
 
 	message, ok := mail.RunMessage(mail.Report{
@@ -72,6 +84,8 @@ func (r Runner) Run(ctx context.Context) error {
 		Modules:       modules,
 		Go:            goVersions,
 		Supported:     supported,
+		Alpine:        alpineSelected,
+		Branches:      branches,
 		Records:       records,
 		Errors:        others,
 		Summary:       due,
@@ -92,6 +106,7 @@ func (r Runner) Run(ctx context.Context) error {
 	}
 	state = notify.MarkModules(state, modules)
 	state = notify.MarkGo(state, goVersions)
+	state = notify.MarkAlpine(state, alpineSelected)
 	if due {
 		state = notify.MarkSummary(state, start)
 	}
@@ -114,12 +129,18 @@ func (r Runner) Summary(ctx context.Context) error {
 
 	_, checkErrs := notify.GoFindings(records, supported)
 
+	branches, branchesErrs := r.branches(ctx)
+	_, alpineErrs := notify.AlpineFindings(records, branches, start)
+
 	errs := append(moduleErrors(records), supportedErrs...)
 	errs = append(errs, checkErrs...)
+	errs = append(errs, branchesErrs...)
+	errs = append(errs, alpineErrs...)
 
 	message, ok := mail.RunMessage(mail.Report{
 		Records:   records,
 		Supported: supported,
+		Branches:  branches,
 		Errors:    errs,
 		Summary:   true,
 		Scanned:   start,
@@ -149,6 +170,23 @@ func (r Runner) supported(ctx context.Context) ([]string, []error) {
 	}
 
 	return versions, nil
+}
+
+// branches reads the Alpine branches. It returns the branches and no error
+// when the branches are read, and no branches and the error when they could
+// not be read. When the runner does not check the Alpine branches, it
+// returns no branches and no error.
+func (r Runner) branches(ctx context.Context) ([]alpine.Branch, []error) {
+	if r.Branches == nil {
+		return nil, nil
+	}
+
+	branches, err := r.Branches(ctx)
+	if err != nil {
+		return nil, []error{fmt.Errorf("read the Alpine branches: %w", err)}
+	}
+
+	return branches, nil
 }
 
 // recordErrors returns one error per record that could not be fetched or

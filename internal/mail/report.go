@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/umono-cms/ops/internal/alpine"
 	"github.com/umono-cms/ops/internal/notify"
 	"github.com/umono-cms/ops/internal/scan"
 )
@@ -25,6 +26,10 @@ type Report struct {
 	// Supported are the supported Go versions; nil when they could not be
 	// read.
 	Supported []string
+	// Alpine are the stages of the Alpine support seen for the first time.
+	Alpine []notify.AlpineFinding
+	// Branches are the Alpine branches; nil when they could not be read.
+	Branches []alpine.Branch
 	// Records are the scan; the records with an Err are the refs that
 	// could not be fetched or scanned.
 	Records []scan.Record
@@ -79,12 +84,27 @@ func writeGo(body *strings.Builder, f notify.GoFinding) {
 	body.WriteString("support ends with the next Go minor (supported: " + strings.Join(f.Supported, ", ") + ")\n")
 }
 
+// writeAlpine writes one finding of the Alpine support: the repo, the ref,
+// the Alpine branch, the day the support of the main repository of the
+// branch ends or has ended, and the branches that are still supported. Every
+// line ends in "\n".
+func writeAlpine(body *strings.Builder, f notify.AlpineFinding) {
+	body.WriteString("- " + f.Repo + " " + f.Ref + ": Alpine " + f.Branch + ", ")
+	if f.Ended {
+		body.WriteString("support of the main repository ended on " + f.EOL.Format("2006-01-02"))
+	} else {
+		body.WriteString("support of the main repository ends on " + f.EOL.Format("2006-01-02"))
+	}
+	body.WriteString(" (supported: " + strings.Join(f.Supported, ", ") + ")\n")
+}
+
 // RunMessage is the e-mail of one run of ops: the new vulnerabilities, the
 // new fixed versions, the deprecated modules and retracted versions seen for
 // the first time, the stages of the Go support seen for the first time, the
-// refs that could not be fetched or scanned, the other errors of the run and,
-// when the weekly summary is due, the summary itself. It returns false when
-// there is nothing to show.
+// stages of the Alpine support seen for the first time, the refs that could
+// not be fetched or scanned, the other errors of the run and, when the
+// weekly summary is due, the summary itself. It returns false when there is
+// nothing to show.
 func RunMessage(r Report) (Message, bool) {
 	newVulns := make([]notify.Notification, 0, len(r.Notifications))
 	fixedVersions := make([]notify.Notification, 0, len(r.Notifications))
@@ -98,6 +118,7 @@ func RunMessage(r Report) (Message, bool) {
 
 	deprecated, retracted := countModules(r.Modules)
 	ending, ended := countGo(r.Go)
+	alpineEnding, alpineEnded := countAlpine(r.Alpine)
 
 	failed := make([]scan.Record, 0, len(r.Records))
 	for _, record := range r.Records {
@@ -113,7 +134,7 @@ func RunMessage(r Report) (Message, bool) {
 		}
 	}
 
-	if len(newVulns) == 0 && len(fixedVersions) == 0 && len(r.Modules) == 0 && len(r.Go) == 0 && len(failed) == 0 && len(others) == 0 && !r.Summary {
+	if len(newVulns) == 0 && len(fixedVersions) == 0 && len(r.Modules) == 0 && len(r.Go) == 0 && len(r.Alpine) == 0 && len(failed) == 0 && len(others) == 0 && !r.Summary {
 		return Message{}, false
 	}
 
@@ -184,6 +205,23 @@ func RunMessage(r Report) (Message, bool) {
 		}
 	}
 
+	if len(r.Alpine) > 0 {
+		if body.Len() > 0 {
+			body.WriteString("\n")
+		}
+		body.WriteString("Alpine branches near or past the end of support:\n")
+		body.WriteString("\n")
+		for _, f := range r.Alpine {
+			writeAlpine(&body, f)
+		}
+		if alpineEnding > 0 {
+			subjects = append(subjects, count(alpineEnding, "Alpine branch near the end of support", "Alpine branches near the end of support"))
+		}
+		if alpineEnded > 0 {
+			subjects = append(subjects, count(alpineEnded, "unsupported Alpine branch", "unsupported Alpine branches"))
+		}
+	}
+
 	if len(failed) > 0 || len(others) > 0 {
 		if body.Len() > 0 {
 			body.WriteString("\n")
@@ -221,12 +259,13 @@ func RunMessage(r Report) (Message, bool) {
 
 // writeSummary writes the weekly summary: when the scan ran, the refs that
 // were scanned, the vulnerabilities that still affect them, the deprecated
-// modules and retracted versions that the scan still finds and the Go
-// versions near or past the end of support that the scan still finds. The
-// vulnerabilities that the notifications of the run already tell are left
-// out, because the e-mail tells them above; the same goes for the deprecated
-// modules and retracted versions and the Go versions that the run already
-// tells.
+// modules and retracted versions that the scan still finds, the Go
+// versions near or past the end of support that the scan still finds and
+// the Alpine branches near or past the end of support that the scan still
+// finds. The vulnerabilities that the notifications of the run already tell
+// are left out, because the e-mail tells them above; the same goes for the
+// deprecated modules and retracted versions, the Go versions and the Alpine
+// branches that the run already tells.
 func writeSummary(body *strings.Builder, r Report) {
 	body.WriteString("Weekly summary:\n")
 	body.WriteString("\n")
@@ -319,6 +358,8 @@ func writeSummary(body *strings.Builder, r Report) {
 	writeSummaryModules(body, r)
 	body.WriteString("\n")
 	writeSummaryGo(body, r)
+	body.WriteString("\n")
+	writeSummaryAlpine(body, r)
 }
 
 // writeSummaryModules writes the deprecated modules and retracted versions
@@ -415,6 +456,55 @@ func goKey(f notify.GoFinding) string {
 	return fmt.Sprintf("%s/%t", f.Key(), f.Ended)
 }
 
+// writeSummaryAlpine writes the Alpine branches near or past the end of
+// support that the scan still finds, leaving out the ones that the run
+// already tells. The errors of the findings are left out, because the run
+// reports them. The heading is followed by the findings, by "- none" when
+// there is none, or by the note that the Alpine branches could not be read.
+func writeSummaryAlpine(body *strings.Builder, r Report) {
+	told := map[string]bool{}
+	for _, f := range r.Alpine {
+		told[alpineKey(f)] = true
+	}
+
+	findings, _ := notify.AlpineFindings(r.Records, r.Branches, r.Scanned)
+
+	alpineFindings := make([]notify.AlpineFinding, 0, len(findings))
+	left := 0
+	for _, f := range findings {
+		if told[alpineKey(f)] {
+			left++
+			continue
+		}
+		alpineFindings = append(alpineFindings, f)
+	}
+
+	if left > 0 {
+		body.WriteString("Alpine branches near or past the end of support, besides those above:\n")
+	} else {
+		body.WriteString("Alpine branches near or past the end of support:\n")
+	}
+
+	if r.Branches == nil {
+		body.WriteString("- not checked, the Alpine branches could not be read\n")
+		return
+	}
+	if len(alpineFindings) == 0 {
+		body.WriteString("- none\n")
+		return
+	}
+
+	for _, f := range alpineFindings {
+		writeAlpine(body, f)
+	}
+}
+
+// alpineKey returns what identifies an Alpine finding by its branch and by
+// the stage of its support.
+func alpineKey(f notify.AlpineFinding) string {
+	return fmt.Sprintf("%s/%t", f.Key(), f.Ended)
+}
+
 // countModules returns how many distinct deprecated modules and how many
 // distinct retracted versions the findings hold.
 func countModules(findings []notify.ModuleFinding) (int, int) {
@@ -434,6 +524,22 @@ func countModules(findings []notify.ModuleFinding) (int, int) {
 // countGo returns how many distinct Go minors are near the end of the
 // support and how many distinct Go minors are past it.
 func countGo(findings []notify.GoFinding) (int, int) {
+	ending := map[string]bool{}
+	ended := map[string]bool{}
+	for _, f := range findings {
+		if f.Ended {
+			ended[f.Key()] = true
+			continue
+		}
+		ending[f.Key()] = true
+	}
+
+	return len(ending), len(ended)
+}
+
+// countAlpine returns how many distinct Alpine branches are near the end of
+// the support and how many distinct Alpine branches are past it.
+func countAlpine(findings []notify.AlpineFinding) (int, int) {
 	ending := map[string]bool{}
 	ended := map[string]bool{}
 	for _, f := range findings {

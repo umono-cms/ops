@@ -15,8 +15,9 @@ import (
 
 // Repo is a repository the scan fetches.
 type Repo struct {
-	Name string // directory name, for example "umono"
-	URL  string
+	Name       string // directory name, for example "umono"
+	URL        string
+	Dockerfile bool // the Alpine branch of the base image of its Dockerfile is checked
 }
 
 // Ref is a ref of a repository checked out into its own directory.

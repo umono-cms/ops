@@ -9,9 +9,10 @@ import (
 // Repos are the repositories of the scheduled scan. Umono, Compono and the CLI are
 // public and fetched over HTTPS. Registry and ops are private and fetched over SSH
 // with their own read-only deploy keys; github-registry and github-ops are host
-// aliases in the SSH config of the VPS (see README).
+// aliases in the SSH config of the VPS (see README). Only Umono has a Dockerfile,
+// so only its refs have their Alpine branch checked.
 var Repos = []Repo{
-	{Name: "umono", URL: "https://github.com/umono-cms/umono.git"},
+	{Name: "umono", URL: "https://github.com/umono-cms/umono.git", Dockerfile: true},
 	{Name: "compono", URL: "https://github.com/umono-cms/compono.git"},
 	{Name: "cli", URL: "https://github.com/umono-cms/cli.git"},
 	{Name: "registry", URL: "git@github-registry:umono-cms/registry.git"},

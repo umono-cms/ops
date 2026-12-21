@@ -133,6 +133,39 @@ func TestSaveAndLoadGo(t *testing.T) {
 	}
 }
 
+func TestSaveAndLoadAlpine(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	want := State{
+		Vulns:        map[string]map[string]string{},
+		AlpineEnding: []string{"3.21"},
+		AlpineEnded:  []string{"3.20"},
+	}
+
+	if err := Save(path, want); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if !strings.Contains(string(data), "alpine_ending") {
+		t.Errorf("Save() wrote %q, want an alpine_ending field", string(data))
+	}
+	if !strings.Contains(string(data), "alpine_ended") {
+		t.Errorf("Save() wrote %q, want an alpine_ended field", string(data))
+	}
+}
+
 func TestSaveAndLoadModules(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.json")
