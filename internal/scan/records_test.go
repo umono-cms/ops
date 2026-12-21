@@ -188,3 +188,114 @@ cat %q
 		}
 	}
 }
+
+// writeDockerfile writes a Dockerfile with content into dir and commits it.
+func writeDockerfile(t *testing.T, dir, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(content), 0o644); err != nil {
+		t.Fatalf("write Dockerfile: %v", err)
+	}
+	gitRun(t, dir, "add", "-A")
+	gitRun(t, dir, "commit", "--quiet", "-m", "Dockerfile")
+}
+
+func TestScanDockerfile(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_AUTHOR_NAME", "test")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "test")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
+
+	ctx := context.Background()
+
+	// umono has a Dockerfile on its main branch, but not on its v0.1.0 tag.
+	umonoDir := t.TempDir()
+	gitRun(t, umonoDir, "init", "--quiet", "-b", "main")
+	commitGoMod(t, umonoDir, "module umono\n\ngo 1.21\n")
+	gitRun(t, umonoDir, "tag", "v0.1.0")
+	writeDockerfile(t, umonoDir, "FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e\n")
+
+	// docker has a Dockerfile on its main branch, but it is not an Alpine one.
+	dockerDir := t.TempDir()
+	gitRun(t, dockerDir, "init", "--quiet", "-b", "main")
+	commitGoMod(t, dockerDir, "module docker\n\ngo 1.21\n")
+	writeDockerfile(t, dockerDir, "FROM debian:12\n")
+
+	// other has a Dockerfile on its main branch, but it is not checked.
+	otherDir := t.TempDir()
+	gitRun(t, otherDir, "init", "--quiet", "-b", "main")
+	commitGoMod(t, otherDir, "module other\n\ngo 1.21\n")
+	writeDockerfile(t, otherDir, "FROM debian:12\n")
+
+	fetcher := fetch.Fetcher{Root: t.TempDir(), Timeout: 30 * time.Second}
+	results := fetcher.FetchAll(ctx, []fetch.Repo{
+		{Name: "umono", URL: umonoDir, Dockerfile: true},
+		{Name: "docker", URL: dockerDir, Dockerfile: true},
+		{Name: "other", URL: otherDir, Dockerfile: false},
+	})
+	for i, result := range results {
+		if result.Err != nil {
+			t.Fatalf("FetchAll() result %d error = %v, want nil", i, result.Err)
+		}
+	}
+
+	fixture, err := filepath.Abs("testdata/affected.json")
+	if err != nil {
+		t.Fatalf("filepath.Abs() error = %v", err)
+	}
+	scanner := Scanner{Govulncheck: fakeGovulncheck(t, fmt.Sprintf("cat %q\n", fixture)), Toolchain: "go1.26.11", Timeout: 10 * time.Second}
+
+	modulesFixture, err := filepath.Abs("testdata/modules.json")
+	if err != nil {
+		t.Fatalf("filepath.Abs() error = %v", err)
+	}
+	scanner.Go = fakeGo(t, fmt.Sprintf("cat %q\n", modulesFixture))
+
+	records := scanner.Scan(ctx, results)
+	if len(records) != 4 {
+		t.Fatalf("Scan() returned %d records, want 4: %#v", len(records), records)
+	}
+
+	want := []struct {
+		repo     string
+		ref      string
+		alpine   string
+		alpineTo string // a text the Alpine error must contain; "" when there is no error
+	}{
+		{repo: "umono", ref: "main", alpine: "3.25"},
+		{repo: "umono", ref: "v0.1.0"},
+		{repo: "docker", ref: "main", alpineTo: "not an Alpine branch"},
+		{repo: "other", ref: "main"},
+	}
+
+	for i, w := range want {
+		got := records[i]
+		if got.Repo != w.repo {
+			t.Errorf("Scan() record %d repo = %q, want %q", i, got.Repo, w.repo)
+		}
+		if got.Ref != w.ref {
+			t.Errorf("Scan() record %d ref = %q, want %q", i, got.Ref, w.ref)
+		}
+		if got.Alpine != w.alpine {
+			t.Errorf("Scan() record %d alpine = %q, want %q", i, got.Alpine, w.alpine)
+		}
+		if w.alpineTo == "" {
+			if got.AlpineErr != nil {
+				t.Errorf("Scan() record %d alpine error = %v, want nil", i, got.AlpineErr)
+			}
+			continue
+		}
+		if got.AlpineErr == nil {
+			t.Errorf("Scan() record %d alpine error = nil, want an error containing %q", i, w.alpineTo)
+			continue
+		}
+		if !strings.Contains(got.AlpineErr.Error(), w.alpineTo) {
+			t.Errorf("Scan() record %d alpine error = %q, want it to contain %q", i, got.AlpineErr.Error(), w.alpineTo)
+		}
+	}
+
+	if err := records[2].Err; err != nil {
+		t.Errorf("Scan() record 2 error = %v, want nil", err)
+	}
+}
