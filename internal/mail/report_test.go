@@ -302,3 +302,37 @@ func TestRunMessageOnlyErrors(t *testing.T) {
 		t.Errorf("RunMessage() = %q, want %q", got, want)
 	}
 }
+
+func TestRunMessageFailures(t *testing.T) {
+	report := Report{
+		Records: []scan.Record{
+			{Repo: "umono", Ref: "main", Commit: "0123456789abcdef"},
+			{Repo: "registry", Err: errors.New("git fetch: exit status 128: Permission denied (publickey).\nfatal: Could not read from remote repository.")},
+			{Repo: "cli", Ref: "main", Commit: "fedcba9876543210", Err: errors.New("govulncheck: signal: killed")},
+		},
+		Errors: []error{errors.New("state: parse /x/state.json: unexpected end of JSON input")},
+	}
+
+	want := Message{
+		Subject: "[ops] scan failed",
+		Body: "Refs that could not be fetched or scanned:\n\n" +
+			"- registry: the repository could not be fetched: git fetch: exit status 128: Permission denied (publickey).\n" +
+			"  fatal: Could not read from remote repository.\n" +
+			"- cli main at fedcba987654: govulncheck: signal: killed\n" +
+			"\n" +
+			"Other errors:\n\n" +
+			"- state: parse /x/state.json: unexpected end of JSON input\n",
+	}
+
+	got, ok := RunMessage(report)
+	if !ok {
+		t.Fatalf("RunMessage() ok = false, want true")
+	}
+	if got != want {
+		t.Errorf("RunMessage() = %q, want %q", got, want)
+	}
+
+	if _, err := got.format("ops@example.com", "dev@example.org", time.Now(), "<id@example.com>"); err != nil {
+		t.Errorf("format() error = %v", err)
+	}
+}
