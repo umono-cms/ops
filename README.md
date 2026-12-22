@@ -23,7 +23,7 @@ Only one run works at a time: a run started by hand while the timer's run works 
 
 ops is installed from its latest release tag for the user that runs the scan. No root is needed except for `loginctl enable-linger`.
 
-1. Install Go in `~/.local/go/` and `govulncheck` (see *Go and govulncheck* below), then ops itself: `GOPRIVATE=github.com/umono-cms/ops go install github.com/umono-cms/ops@<tag>`. Both land in `~/go/bin/`. The private repository is fetched over SSH, for example with `git config --global url."git@github-ops:umono-cms/ops".insteadOf https://github.com/umono-cms/ops`.
+1. Install Go in `~/.local/go/` and `govulncheck` (see *Go and govulncheck* below), then ops itself: `go install github.com/umono-cms/ops@<tag>`. Both land in `~/go/bin/`. The `go` command downloads ops from `proxy.golang.org` and verifies it against Go's checksum database, so `GOPRIVATE` must not name it.
 2. Create the files of *Files on the VPS*: the SMTP settings and password and the SSH configuration.
 3. Install the units and start the timer:
 
@@ -49,7 +49,7 @@ Check the timer with `systemctl --user list-timers ops.timer` and the last run w
 
 The scan keeps its clones under `~/.cache/ops/` (`$XDG_CACHE_HOME/ops/` when `XDG_CACHE_HOME` is set):
 
-- `git/<repo>.git`: a bare clone of each scanned repository. The first run clones it, later runs only fetch. The fetch mirrors the remote, so deleted and moved tags are followed.
+- `git/<repo>.git`: a bare clone of each scanned repository. The first run clones it, later runs only fetch, always from the address in the list of ops, even when the clone was made from another one. The fetch mirrors the remote, so deleted and moved tags are followed.
 - `refs/<repo>/<ref>`: the tree of `main` and of the latest release tag of the repository. These directories are recreated on every run.
 
 The whole directory can be deleted. The next run clones the repositories again.
@@ -125,7 +125,7 @@ The password is alone in `~/.config/ops/smtp-password`, next to the settings. On
 
 ### SSH
 
-Umono, Compono, the CLI and release-checker are fetched over HTTPS. Registry and ops are private and are fetched over SSH, each with its own read-only deploy key. Because the keys are different, the clone URLs use the host aliases `github-registry` and `github-ops` (`git@github-registry:umono-cms/registry.git`), which `~/.ssh/config` defines:
+Umono, Compono, the CLI, release-checker and ops are fetched over HTTPS. Registry is private and is fetched over SSH with its own read-only deploy key. Its clone URL uses the host alias `github-registry` (`git@github-registry:umono-cms/registry.git`), which `~/.ssh/config` defines:
 
 ```
 Host github-registry
@@ -133,15 +133,9 @@ Host github-registry
 	User git
 	IdentityFile ~/.ssh/ops_registry
 	IdentitiesOnly yes
-
-Host github-ops
-	HostName github.com
-	User git
-	IdentityFile ~/.ssh/ops_ops
-	IdentitiesOnly yes
 ```
 
-- `~/.ssh/ops_registry` and `~/.ssh/ops_ops` are the private keys. Their public keys are added to the registry and ops repositories as read-only deploy keys.
+- `~/.ssh/ops_registry` is the private key. Its public key is added to the registry repository as a read-only deploy key.
 - Git runs with `GIT_TERMINAL_PROMPT=0` and SSH with `BatchMode=yes`, so nothing is asked during a run. GitHub's host keys must therefore already be in `~/.ssh/known_hosts`. Check them against the fingerprints GitHub publishes.
 
 ## Releases
