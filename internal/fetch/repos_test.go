@@ -32,3 +32,17 @@ func TestReposFetchReleaseCheckerOverHTTPS(t *testing.T) {
 		t.Errorf("Repos repo %q Dockerfile = true, want false", found[0].Name)
 	}
 }
+
+// TestReposFetchOnlyRegistryOverSSH checks that every repo but registry is
+// fetched over HTTPS and that registry is fetched over SSH.
+func TestReposFetchOnlyRegistryOverSSH(t *testing.T) {
+	for _, repo := range Repos {
+		want := "https://github.com/umono-cms/" + repo.Name + ".git"
+		if repo.Name == "registry" {
+			want = "git@github-registry:umono-cms/registry.git"
+		}
+		if repo.URL != want {
+			t.Errorf("Repos repo %q URL = %q, want %q", repo.Name, repo.URL, want)
+		}
+	}
+}
