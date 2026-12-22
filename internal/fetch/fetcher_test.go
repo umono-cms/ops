@@ -276,3 +276,50 @@ func TestFetchFollowsTheRemote(t *testing.T) {
 		}
 	}
 }
+
+// TestFetchUsesTheAddressOfTheRepo checks that an existing clone is fetched
+// from the URL of the repo, not from the URL it was cloned from.
+func TestFetchUsesTheAddressOfTheRepo(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	oldSrc := t.TempDir()
+	run(t, oldSrc, "init", "--quiet", "-b", "main")
+	commitFile(t, oldSrc, "a.txt", "a")
+
+	root := t.TempDir()
+	fetcher := Fetcher{Root: root, Timeout: 30 * time.Second}
+	if _, err := fetcher.Fetch(context.Background(), Repo{Name: "repo", URL: oldSrc}); err != nil {
+		t.Fatalf("first Fetch() error = %v", err)
+	}
+
+	newSrc := filepath.Join(t.TempDir(), "new")
+	run(t, oldSrc, "clone", "--quiet", oldSrc, newSrc)
+	main := commitFile(t, newSrc, "b.txt", "b")
+	run(t, newSrc, "tag", "v0.1.0")
+
+	if err := os.RemoveAll(oldSrc); err != nil {
+		t.Fatalf("remove old source: %v", err)
+	}
+
+	refs, err := fetcher.Fetch(context.Background(), Repo{Name: "repo", URL: newSrc})
+	if err != nil {
+		t.Fatalf("second Fetch() error = %v", err)
+	}
+
+	want := []Ref{
+		{Name: "main", Commit: main},
+		{Name: "v0.1.0", Commit: main},
+	}
+	if len(refs) != len(want) {
+		t.Fatalf("second Fetch() returned %d refs, want %d: %#v", len(refs), len(want), refs)
+	}
+	for i, wantRef := range want {
+		if refs[i].Name != wantRef.Name {
+			t.Errorf("second Fetch() ref %d name = %q, want %q", i, refs[i].Name, wantRef.Name)
+		}
+		if refs[i].Commit != wantRef.Commit {
+			t.Errorf("second Fetch() ref %d commit = %q, want %q", i, refs[i].Commit, wantRef.Commit)
+		}
+	}
+}

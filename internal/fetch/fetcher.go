@@ -74,6 +74,8 @@ func (f *Fetcher) Fetch(ctx context.Context, repo Repo) ([]Ref, error) {
 		}
 	}
 
+	// The address is given on every fetch: the origin of an older clone may be an address
+	// that is no longer in Repos.
 	if _, err := f.git(ctx, nil,
 		"--git-dir="+bare,
 		"fetch",
@@ -81,7 +83,7 @@ func (f *Fetcher) Fetch(ctx context.Context, repo Repo) ([]Ref, error) {
 		"--prune",
 		"--prune-tags",
 		"--force",
-		"origin",
+		repo.URL,
 		"+refs/heads/*:refs/heads/*",
 		"+refs/tags/*:refs/tags/*",
 	); err != nil {
